@@ -64,6 +64,9 @@ interface WorkoutDao {
     @Query("UPDATE Workout SET finishedAt = :time WHERE id = :id")
     suspend fun finishWorkout(id: Long, time: Long)
 
+    @Query("UPDATE Workout SET name = :name WHERE id = :id")
+    suspend fun renameWorkout(id: Long, name: String)
+
     @Delete suspend fun deleteWorkout(workout: Workout)
 }
 

@@ -235,11 +235,20 @@ fun WorkoutScreen(workout: Workout?, sets: List<WorkoutSet>, suggestions: String
     var deleting by remember { mutableStateOf<WorkoutSet?>(null) }
     var finish by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var renaming by rememberSaveable(workout.id) { mutableStateOf(false) }
+    var workoutName by rememberSaveable(workout.id) { mutableStateOf(workout.name) }
+    var savingName by remember { mutableStateOf(false) }
     val active = workout.finishedAt == null
     val kg = weight.trim().toDoubleOrNull()
     val count = reps.trim().toIntOrNull()
     Screen {
         Text(workout.name, style = MaterialTheme.typography.headlineMedium)
+        if (!active) {
+            TextButton(onClick = {
+                workoutName = workout.name
+                renaming = true
+            }) { Text("Rename workout") }
+        }
         Text(formatDate(workout.startedAt))
         InfoCard("Workout summary", "${sets.size} sets · ${sets.sumOf { it.reps.toLong() }} total reps") {
             val volume = sets.sumOf { it.weight * it.reps }
@@ -303,7 +312,37 @@ fun WorkoutScreen(workout: Workout?, sets: List<WorkoutSet>, suggestions: String
         dismissButton = { TextButton(onClick = { finish = false }) { Text("Cancel") } }
     )
     val error by model.error.collectAsStateWithLifecycle()
-    LaunchedEffect(error) { if (error != null) busy = false }
+    LaunchedEffect(error) {
+        if (error != null) {
+            busy = false
+            savingName = false
+        }
+    }
+    if (renaming) AlertDialog(
+        onDismissRequest = { if (!savingName) renaming = false },
+        title = { Text("Rename workout") },
+        text = {
+            OutlinedTextField(
+                value = workoutName,
+                onValueChange = { workoutName = it },
+                label = { Text("Workout name") },
+                singleLine = true,
+                enabled = !savingName
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = workoutName.isNotBlank() && !savingName, onClick = {
+                savingName = true
+                model.renameWorkout(workout.id, workoutName) {
+                    renaming = false
+                    savingName = false
+                }
+            }) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton(enabled = !savingName, onClick = { renaming = false }) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable

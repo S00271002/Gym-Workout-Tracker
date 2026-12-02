@@ -46,6 +46,11 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         done()
     }
     fun deleteSet(set: WorkoutSet) = write { dao.deleteSet(set) }
+    fun renameWorkout(id: Long, name: String, done: () -> Unit) = write {
+        require(name.isNotBlank())
+        dao.renameWorkout(id, name.trim())
+        done()
+    }
     fun deleteWorkout(workout: Workout, done: () -> Unit) = write {
         dao.deleteWorkout(workout)
         done()

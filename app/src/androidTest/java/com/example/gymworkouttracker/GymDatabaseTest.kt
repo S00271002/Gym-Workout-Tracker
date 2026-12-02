@@ -25,6 +25,11 @@ class GymDatabaseTest {
             dao.saveSet(set.copy(reps = 10))
             assertEquals(10, dao.sets().first().single().reps)
             dao.finishWorkout(id, 1000)
+            dao.renameWorkout(id, "Monday push")
+            val renamed = dao.workouts().first().first { it.id == id }
+            assertEquals("Monday push", renamed.name)
+            assertEquals(1000L, renamed.finishedAt)
+            assertEquals(10, dao.sets().first().single().reps)
             assertNotEquals(id, dao.startWorkout("Next workout"))
             val finished = dao.workouts().first().first { it.id == id }
             dao.deleteWorkout(finished)
