@@ -124,15 +124,15 @@ Additional project directories include the following.
 
 WorkoutSet references its parent Workout through a Room foreign key with cascading deletion. Routine exercises are currently stored as newline-separated text. Room queries provide Flows which the ViewModel exposes as StateFlows, and the UI collects them with lifecycle awareness.
 
-Schema version 2 adds ProgressPhoto metadata and a migration from version 1 that preserves existing routines, workouts, and sets. This supports the progress-photo gallery, accessible from Today. PhotoMigrationTest exercises the upgrade from the exported version 1 schema and photo record insertion and deletion; its device execution remains pending until verified.
+Schema version 2 adds ProgressPhoto metadata and a migration from version 1 that preserves existing routines, workouts, and sets. This supports the progress-photo gallery, accessible from Today. PhotoMigrationTest exercises the upgrade from the exported version 1 schema and photo record insertion and deletion. It passed on the separate Android 15 verification emulator on 2 December 2026.
 
-PhotoStorage handles temporary captures, copies saved images into app-private files, stores their metadata in Room, and removes files when records are deleted. Its startup orphan cleanup preserves referenced images and gives interrupted captures a 24-hour grace period. PhotoStorageTest checks the file/record lifecycle and orphan handling. These device checks still need a working emulator or device. Gallery images are decoded off the main thread at a bounded size, and their EXIF orientation is applied before display. Missing files display a fallback message.
+PhotoStorage handles temporary captures, copies saved images into app-private files, stores their metadata in Room, and removes files when records are deleted. Its startup orphan cleanup preserves referenced images and gives interrupted captures a 24-hour grace period. PhotoStorageTest checks the file/record lifecycle, orphan handling, and rollback after a failed Room insert. It passed on the verification emulator. Gallery images are decoded off the main thread at a bounded size, and their EXIF orientation is applied before display. Missing files display a fallback message.
 
 ## Photo check-ins
 
 Open Today, Progress photos, then Take progress photo. Allow camera access, enter an optional caption, choose the front or back camera, and use Capture and save. Successful capture returns to the gallery. The camera binds its preview and image-capture use cases to the screen lifecycle and unbinds them on disposal. Permission is checked again after returning from app settings. An unavailable camera or capture failure shows a retry message.
 
-The implementation uses CameraX 1.7.0. Captured JPEGs are stored in app-private storage and need only camera permission. Camera capture, permission denial, rotation, and saved-image display still require successful device verification.
+The implementation uses CameraX 1.7.0. Captured JPEGs are stored in app-private storage and need only camera permission. Capture, gallery display after activity recreation, cancellation of deletion, confirmed deletion, and removal of the file and database record passed the PhotoCheckInTest on the verification emulator. Permission denial, rotation while capturing, and physical-device behavior still need verification.
 
 Camera implementation references are the official [CameraX architecture guide](https://developer.android.com/media/camera/camerax/architecture) and [CameraX release notes](https://developer.android.com/jetpack/androidx/releases/camera).
 
@@ -154,7 +154,9 @@ GymDatabaseTest.workoutCrudAndSingleActiveSession uses an in-memory Room databas
 
 On 29 November 2026, the debug build, local tests, and two device tests passed on the Android 15 development emulator. These results establish database behavior within that test run. UI flows, persistence after process termination, sensor gestures on hardware, and full orientation/theme coverage still need recorded verification.
 
-On 2 December 2026, the photo-enabled debug APK, instrumentation APK, and local tests built successfully. PhotoMigrationTest and PhotoStorageTest cover the schema upgrade and file lifecycle. PhotoCheckInTest exercises capture, activity recreation, and confirmed deletion, with a 90-second timeout. Complete results for these new device checks remain pending. A separate fresh verification AVD booted, while the original AVD repeatedly failed with filesystem corruption; subsequent test sessions were interrupted by the execution environment. These interruptions prevent claiming a successful camera device demonstration.
+On 2 December 2026, the photo-enabled debug APK, instrumentation APK, and local tests built successfully. Direct AndroidJUnitRunner execution on a separate fresh Android 15 verification AVD passed GymDatabaseTest, PhotoMigrationTest, PhotoStorageTest, and PhotoCheckInTest. The camera test covers real CameraX capture, gallery return, activity recreation, cancellation of deletion, and confirmed deletion, with a 90-second timeout. The original AVD remains preserved after its filesystem-corruption boot failure. Gradle's connected-test worker failed in this environment, so direct ADB instrumentation was used for these results.
+
+Two regression-test issues were corrected during verification. The migration test now accepts schema entities with no indices array. The camera test waits for the gallery before checking the saved record, preventing the caption's text field from satisfying its save-completion check.
 
 Reports are generated under app/build/reports/, including tests/testDebugUnitTest/ and androidTests/connected/debug/.
 

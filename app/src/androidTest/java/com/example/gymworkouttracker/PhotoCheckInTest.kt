@@ -32,7 +32,8 @@ class PhotoCheckInTest {
             compose.onNode(hasSetTextAction()).performScrollTo().performTextInput(caption)
             compose.onNodeWithText("Capture and save").performScrollTo().performClick()
             compose.waitUntil(30_000) {
-                compose.onAllNodesWithText(caption).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithText("Take progress photo").fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodesWithText(caption).fetchSemanticsNodes().isNotEmpty()
             }
             val saved = runBlocking { dao.progressPhotos().first().single { it.caption == caption } }
             assertTrue(storage.photoFile(saved).length() > 0)

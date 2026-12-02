@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
+import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
@@ -28,7 +29,7 @@ class PhotoMigrationTest {
             for (index in 0 until entities.length()) {
                 val entity = entities.getJSONObject(index)
                 old.execSQL(entity.getString("createSql").replace("\u0024{TABLE_NAME}", entity.getString("tableName")))
-                val indices = entity.getJSONArray("indices")
+                val indices = entity.optJSONArray("indices") ?: JSONArray()
                 for (item in 0 until indices.length()) {
                     old.execSQL(indices.getJSONObject(item).getString("createSql")
                         .replace("\u0024{TABLE_NAME}", entity.getString("tableName")))
