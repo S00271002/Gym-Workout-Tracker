@@ -2,6 +2,8 @@ package com.example.gymworkouttracker
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity
@@ -68,19 +70,35 @@ interface WorkoutDao {
     suspend fun renameWorkout(id: Long, name: String)
 
     @Delete suspend fun deleteWorkout(workout: Workout)
+
+    @Query("SELECT * FROM ProgressPhoto ORDER BY capturedAt DESC, id DESC")
+    fun progressPhotos(): Flow<List<ProgressPhoto>>
+
+    @Insert suspend fun insertPhoto(photo: ProgressPhoto): Long
+    @Delete suspend fun deletePhoto(photo: ProgressPhoto)
 }
 
-@Database(entities = [Routine::class, Workout::class, WorkoutSet::class], version = 1, exportSchema = true)
+@Database(entities = [Routine::class, Workout::class, WorkoutSet::class, ProgressPhoto::class], version = 2, exportSchema = true)
 abstract class GymDatabase : RoomDatabase() {
     abstract fun workouts(): WorkoutDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS ProgressPhoto (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "fileName TEXT NOT NULL, caption TEXT NOT NULL, capturedAt INTEGER NOT NULL)"
+                )
+            }
+        }
+
         @Volatile private var instance: GymDatabase? = null
 
         fun get(context: Context): GymDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(
                 context.applicationContext, GymDatabase::class.java, "gym.db"
-            ).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
         }
     }
 }

@@ -5,17 +5,24 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.io.File
 
 class GymViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = GymDatabase.get(application).workouts()
+    val photoStorage = PhotoStorage(application, dao)
     private val preferences = application.getSharedPreferences("settings", 0)
     val routines = dao.routines().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val workouts = dao.workouts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val sets = dao.sets().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val photos = dao.progressPhotos().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val error = MutableStateFlow<String?>(null)
     val theme = MutableStateFlow(preferences.getString("theme", "System") ?: "System")
     val restSeconds = MutableStateFlow(preferences.getInt("rest", 90))
     val handsFree = MutableStateFlow(preferences.getBoolean("handsFree", false))
+
+    init {
+        write { photoStorage.cleanOrphans() }
+    }
 
     private fun write(action: suspend () -> Unit) {
         viewModelScope.launch {
@@ -46,6 +53,14 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         done()
     }
     fun deleteSet(set: WorkoutSet) = write { dao.deleteSet(set) }
+    fun deletePhoto(photo: ProgressPhoto, done: () -> Unit) = write {
+        photoStorage.delete(photo)
+        done()
+    }
+    fun savePhoto(capture: File, caption: String, done: () -> Unit) = write {
+        photoStorage.saveCapture(capture, caption)
+        done()
+    }
     fun renameWorkout(id: Long, name: String, done: () -> Unit) = write {
         require(name.isNotBlank())
         dao.renameWorkout(id, name.trim())

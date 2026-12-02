@@ -95,6 +95,7 @@ fun GymApp(model: GymViewModel = viewModel()) {
                         Text("Your progress", style = MaterialTheme.typography.titleLarge)
                         Text("${workouts.count { it.finishedAt != null }} workouts completed")
                         Text("${sets.size} sets logged")
+                        OutlinedButton(onClick = { nav.navigate("photos") }) { Text("Progress photos") }
                         Text("Start from a routine", style = MaterialTheme.typography.titleLarge)
                         if (routines.isEmpty()) Text("Create a routine to keep your favourite exercises together.")
                         routines.forEach { routine ->
@@ -165,6 +166,8 @@ fun GymApp(model: GymViewModel = viewModel()) {
                     LaunchedEffect(error) { if (error != null) deleting = false }
                 }
                 composable("settings") { SettingsScreen(model) }
+                composable("photos") { ProgressPhotosScreen(model) { nav.navigate("camera") } }
+                composable("camera") { PhotoCameraScreen(model) { nav.popBackStack() } }
             }
         }
         if (error != null) {

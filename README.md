@@ -11,6 +11,8 @@ An Android strength-training app for creating routines, logging sets, and review
 - Edit and delete sets during an active workout.
 - Finish a workout and view its sets in History.
 - Rename a completed workout from its details screen, with Save and Cancel controls.
+- Open Progress photos from Today to capture, browse, and delete check-ins after confirmation.
+- Use an in-app CameraX preview, switch front/back cameras, and save a photo with an optional caption.
 - Delete a completed workout and its logged sets from History after confirmation.
 - Store routines, workouts, and sets locally with Room.
 - View total sets, reps, and lifting volume in each workout. Volume is calculated as the sum of weight multiplied by reps.
@@ -29,6 +31,8 @@ An Android strength-training app for creating routines, logging sets, and review
 | Workout | Review totals, log, edit, and delete sets, use timers, finish the session |
 | History | Browse completed workouts, open their details, or delete them after confirmation |
 | Settings | Change appearance, rest duration, and hands-free controls |
+| Progress photos | Browse saved check-ins, open the camera, and delete photos |
+| Photo check-in | Grant camera access, preview, switch cameras, capture and save |
 
 Navigation Compose defines these destinations in MainActivity.kt. Completed workout details use the Workout screen with its saved set list.
 
@@ -112,13 +116,25 @@ Additional project directories include the following.
 
 | Directory or file | Purpose |
 | --- | --- |
-| app/schemas/ | Exported Room schema for version 1 |
+| app/schemas/ | Exported Room schemas and migration history |
 | app/src/androidTest/ | Device-based database and application-context tests |
 | app/src/test/ | Local test directory |
 | gradle/libs.versions.toml | Dependency version catalogue |
 | gradle/wrapper/ | Gradle wrapper configuration and JAR |
 
 WorkoutSet references its parent Workout through a Room foreign key with cascading deletion. Routine exercises are currently stored as newline-separated text. Room queries provide Flows which the ViewModel exposes as StateFlows, and the UI collects them with lifecycle awareness.
+
+Schema version 2 adds ProgressPhoto metadata and a migration from version 1 that preserves existing routines, workouts, and sets. This supports the progress-photo gallery, accessible from Today. PhotoMigrationTest exercises the upgrade from the exported version 1 schema and photo record insertion and deletion; its device execution remains pending until verified.
+
+PhotoStorage handles temporary captures, copies saved images into app-private files, stores their metadata in Room, and removes files when records are deleted. Its startup orphan cleanup preserves referenced images and gives interrupted captures a 24-hour grace period. PhotoStorageTest checks the file/record lifecycle and orphan handling. These device checks still need a working emulator or device. Gallery images are decoded off the main thread at a bounded size, and their EXIF orientation is applied before display. Missing files display a fallback message.
+
+## Photo check-ins
+
+Open Today, Progress photos, then Take progress photo. Allow camera access, enter an optional caption, choose the front or back camera, and use Capture and save. Successful capture returns to the gallery. The camera binds its preview and image-capture use cases to the screen lifecycle and unbinds them on disposal. Permission is checked again after returning from app settings. An unavailable camera or capture failure shows a retry message.
+
+The implementation uses CameraX 1.7.0. Captured JPEGs are stored in app-private storage and need only camera permission. Camera capture, permission denial, rotation, and saved-image display still require successful device verification.
+
+Camera implementation references are the official [CameraX architecture guide](https://developer.android.com/media/camera/camerax/architecture) and [CameraX release notes](https://developer.android.com/jetpack/androidx/releases/camera).
 
 ## Tests and verification
 
@@ -138,11 +154,13 @@ GymDatabaseTest.workoutCrudAndSingleActiveSession uses an in-memory Room databas
 
 On 29 November 2026, the debug build, local tests, and two device tests passed on the Android 15 development emulator. These results establish database behavior within that test run. UI flows, persistence after process termination, sensor gestures on hardware, and full orientation/theme coverage still need recorded verification.
 
+On 2 December 2026, the photo-enabled debug APK, instrumentation APK, and local tests built successfully. PhotoMigrationTest and PhotoStorageTest cover the schema upgrade and file lifecycle. PhotoCheckInTest exercises capture, activity recreation, and confirmed deletion, with a 90-second timeout. Complete results for these new device checks remain pending. A separate fresh verification AVD booted, while the original AVD repeatedly failed with filesystem corruption; subsequent test sessions were interrupted by the execution environment. These interruptions prevent claiming a successful camera device demonstration.
+
 Reports are generated under app/build/reports/, including tests/testDebugUnitTest/ and androidTests/connected/debug/.
 
 ## Remaining assignment work
 
-- CameraX preview, capture, permissions, and saved photo display.
+- Verify CameraX preview, capture, permission handling, and saved-photo display on a working emulator or physical device.
 - A meaningful WorkManager background task and its observable result.
 - Broader validation, timer, sensor, and Compose UI tests.
 - Portrait and landscape checks across every screen, plus light and dark screenshots.
