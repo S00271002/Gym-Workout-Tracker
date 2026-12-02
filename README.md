@@ -169,6 +169,12 @@ Reports are generated under app/build/reports/, including tests/testDebugUnitTes
 - Information architecture, wireframes, and a publicly accessible clickable prototype.
 - The final report and combined demonstration/code-review recording.
 
+## Reminder development
+
+The TrainingReminderWorker backend is being added with WorkManager 2.12.0. It checks the chosen local time, suppresses duplicate reminders on the same local date, skips days with a completed workout, and checks notification permission and channel availability. Its result is saved for display in Settings. ReminderPolicyTest checks time boundaries and daily suppression; both tests passed alongside the debug build on 2 December 2026. Scheduling controls and device verification are the next steps before this feature is available through the app.
+
+WorkManager references are the official [release notes](https://developer.android.com/jetpack/androidx/releases/work) and [work-request guide](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work).
+
 ## Repository workflow
 
 Keep each development step small and give it a commit message describing the completed change. Check the affected behavior before committing, and update this README when setup or features change.

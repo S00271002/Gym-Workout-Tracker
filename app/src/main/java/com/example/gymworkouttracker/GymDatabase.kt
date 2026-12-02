@@ -69,6 +69,9 @@ interface WorkoutDao {
     @Query("UPDATE Workout SET name = :name WHERE id = :id")
     suspend fun renameWorkout(id: Long, name: String)
 
+    @Query("SELECT EXISTS(SELECT 1 FROM Workout WHERE finishedAt >= :start AND finishedAt < :end)")
+    suspend fun hasCompletedWorkoutBetween(start: Long, end: Long): Boolean
+
     @Delete suspend fun deleteWorkout(workout: Workout)
 
     @Query("SELECT * FROM ProgressPhoto ORDER BY capturedAt DESC, id DESC")
