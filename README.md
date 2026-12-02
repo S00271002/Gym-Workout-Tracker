@@ -10,6 +10,7 @@ An Android strength-training app for creating routines, logging sets, and review
 - Log an exercise, weight in kilograms, and a positive whole-number rep count.
 - Edit and delete sets during an active workout.
 - Finish a workout and view its sets in History.
+- Delete a completed workout and its logged sets from History after confirmation.
 - Store routines, workouts, and sets locally with Room.
 - Choose System, Light, or Dark appearance.
 - Choose a 60-, 90-, or 120-second rest duration.
@@ -24,7 +25,7 @@ An Android strength-training app for creating routines, logging sets, and review
 | Routines | Browse routines and open the routine editor |
 | Routine editor | Create, update, or delete a routine |
 | Workout | Log, edit, and delete sets, use timers, finish the session |
-| History | Browse completed workouts and open their details |
+| History | Browse completed workouts, open their details, or delete them after confirmation |
 | Settings | Change appearance, rest duration, and hands-free controls |
 
 Navigation Compose defines these destinations in MainActivity.kt. Completed workout details use the Workout screen with its saved set list.
@@ -72,6 +73,7 @@ On macOS or Linux, use ./gradlew in place of .\gradlew.bat.
 5. Use Edit to correct a set, or Delete to remove it after confirmation.
 6. Close and reopen the app, then use Resume workout to inspect the saved sets.
 7. Finish the workout and open it from History.
+8. To remove a completed session, choose Delete workout in History. Cancel keeps it. Confirming Delete removes the workout and its sets.
 
 Room stores data in the app's local gym.db database. Settings are saved in SharedPreferences. Clearing app storage or uninstalling the app can remove local data.
 

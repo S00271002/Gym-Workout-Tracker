@@ -128,6 +128,9 @@ fun GymApp(model: GymViewModel = viewModel()) {
                     WorkoutScreen(workout, sets.filter { it.workoutId == id }, suggestions, model)
                 }
                 composable("history") {
+                    var deletingId by rememberSaveable { mutableStateOf<Long?>(null) }
+                    var deleting by remember { mutableStateOf(false) }
+                    val selectedWorkout = workouts.find { it.id == deletingId }
                     Screen {
                         Text("Workout history", style = MaterialTheme.typography.headlineMedium)
                         val finished = workouts.filter { it.finishedAt != null }
@@ -136,9 +139,30 @@ fun GymApp(model: GymViewModel = viewModel()) {
                             InfoCard(workout.name, formatDate(workout.startedAt)) {
                                 Text("${sets.count { it.workoutId == workout.id }} sets")
                                 TextButton(onClick = { nav.navigate("workout/${workout.id}") }) { Text("View workout") }
+                                TextButton(onClick = { deletingId = workout.id }) { Text("Delete workout") }
                             }
                         }
                     }
+                    if (selectedWorkout != null) {
+                        AlertDialog(
+                            onDismissRequest = { if (!deleting) deletingId = null },
+                            title = { Text("Delete workout?") },
+                            text = { Text("Delete ${selectedWorkout.name} and all its logged sets? This cannot be undone.") },
+                            confirmButton = {
+                                TextButton(enabled = !deleting, onClick = {
+                                    deleting = true
+                                    model.deleteWorkout(selectedWorkout) {
+                                        deletingId = null
+                                        deleting = false
+                                    }
+                                }) { Text("Delete") }
+                            },
+                            dismissButton = {
+                                TextButton(enabled = !deleting, onClick = { deletingId = null }) { Text("Cancel") }
+                            }
+                        )
+                    }
+                    LaunchedEffect(error) { if (error != null) deleting = false }
                 }
                 composable("settings") { SettingsScreen(model) }
             }
