@@ -241,6 +241,11 @@ fun WorkoutScreen(workout: Workout?, sets: List<WorkoutSet>, suggestions: String
     Screen {
         Text(workout.name, style = MaterialTheme.typography.headlineMedium)
         Text(formatDate(workout.startedAt))
+        InfoCard("Workout summary", "${sets.size} sets · ${sets.sumOf { it.reps.toLong() }} total reps") {
+            val volume = sets.sumOf { it.weight * it.reps }
+            Text("${String.format(Locale.getDefault(), "%,.1f", volume)} kg lifting volume")
+            Text("Volume is the sum of weight × reps for your logged sets.")
+        }
         if (active) {
             OutlinedTextField(exercise, { exercise = it }, label = { Text("Exercise") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             suggestions.lines().filter { it.isNotBlank() }.forEach { name ->

@@ -12,6 +12,7 @@ An Android strength-training app for creating routines, logging sets, and review
 - Finish a workout and view its sets in History.
 - Delete a completed workout and its logged sets from History after confirmation.
 - Store routines, workouts, and sets locally with Room.
+- View total sets, reps, and lifting volume in each workout. Volume is calculated as the sum of weight multiplied by reps.
 - Choose System, Light, or Dark appearance.
 - Choose a 60-, 90-, or 120-second rest duration.
 - Run a 30-, 45-, or 60-second timed set after a five-second preparation countdown.
@@ -24,7 +25,7 @@ An Android strength-training app for creating routines, logging sets, and review
 | Today | Start or resume a workout, view totals, start a routine |
 | Routines | Browse routines and open the routine editor |
 | Routine editor | Create, update, or delete a routine |
-| Workout | Log, edit, and delete sets, use timers, finish the session |
+| Workout | Review totals, log, edit, and delete sets, use timers, finish the session |
 | History | Browse completed workouts, open their details, or delete them after confirmation |
 | Settings | Change appearance, rest duration, and hands-free controls |
 
