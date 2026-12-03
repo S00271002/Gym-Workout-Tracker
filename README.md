@@ -186,6 +186,10 @@ ReminderNotificationTest covers runtime notification permission denial, delivery
 
 Startup reconciliation also cancels a leftover on-demand check and dismisses a reminder notification when the saved setting is off. This covers an interruption between saving the off setting and completing cancellation. The expanded ReminderSchedulerTest passed on the verification emulator on 3 December 2026, including cancellation of a delayed check after recovering an off setting. Settings interaction and orientation checks remain pending.
 
+SettingsInteractionTest passed on the separate Android 15 verification emulator on 3 December 2026. It verifies Light/Dark/System selection, rest duration, hands-free preferences, reminder time Save/Cancel, landscape state retention, and the result of a real on-demand worker displayed in Settings. The hands-free switch also has an explicit accessibility label.
+
+The result-display assertion uses the card's unmerged semantics. Earlier emulator startup runs timed out while loading DEX under heavy scheduling pressure. The passing run used four virtual CPU cores and precompiled app/test DEX before instrumentation. Raw runner output recorded one successful test. Full visual and all-screen layout checks remain pending.
+
 WorkManager references are the official [release notes](https://developer.android.com/jetpack/androidx/releases/work) and [work-request guide](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work).
 
 ## Repository workflow

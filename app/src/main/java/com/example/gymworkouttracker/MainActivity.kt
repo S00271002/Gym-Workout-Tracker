@@ -15,6 +15,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -369,7 +371,11 @@ fun SettingsScreen(model: GymViewModel) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Hands-free timers", modifier = Modifier.weight(1f))
-            Switch(checked = handsFree, onCheckedChange = model::changeHandsFree)
+            Switch(
+                checked = handsFree,
+                onCheckedChange = model::changeHandsFree,
+                modifier = Modifier.semantics { contentDescription = "Hands-free timers" }
+            )
         }
         Text("Arm a timed set, then place the phone down. Once it is still, a five-second countdown starts. During rest, cover and uncover the proximity sensor to end the timer.")
         ReminderSettingsCard(model)
