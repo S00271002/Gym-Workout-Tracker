@@ -372,6 +372,7 @@ fun SettingsScreen(model: GymViewModel) {
             Switch(checked = handsFree, onCheckedChange = model::changeHandsFree)
         }
         Text("Arm a timed set, then place the phone down. Once it is still, a five-second countdown starts. During rest, cover and uncover the proximity sensor to end the timer.")
+        ReminderSettingsCard(model)
         Text("Your routines and workouts are stored on this device.")
     }
 }

@@ -1,6 +1,7 @@
 package com.example.gymworkouttracker
 
 import android.app.Application
+import android.content.SharedPreferences
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.*
@@ -11,6 +12,15 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = GymDatabase.get(application).workouts()
     val photoStorage = PhotoStorage(application, dao)
     private val preferences = application.getSharedPreferences("settings", 0)
+    val reminderScheduler = ReminderScheduler(application)
+    val reminderSettings = MutableStateFlow(reminderScheduler.settings())
+    val reminderCheckActive = reminderScheduler.workManager
+        .getWorkInfosForUniqueWorkFlow(ReminderScheduler.CHECK_NAME)
+        .map { work -> work.any { !it.state.isFinished } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    private val reminderListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key?.startsWith("reminder_") == true) reminderSettings.value = reminderScheduler.settings()
+    }
     val routines = dao.routines().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val workouts = dao.workouts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val sets = dao.sets().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -21,7 +31,14 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     val handsFree = MutableStateFlow(preferences.getBoolean("handsFree", false))
 
     init {
+        preferences.registerOnSharedPreferenceChangeListener(reminderListener)
         write { photoStorage.cleanOrphans() }
+        write { reminderScheduler.ensureScheduled() }
+    }
+
+    override fun onCleared() {
+        preferences.unregisterOnSharedPreferenceChangeListener(reminderListener)
+        super.onCleared()
     }
 
     private fun write(action: suspend () -> Unit) {
@@ -53,6 +70,11 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         done()
     }
     fun deleteSet(set: WorkoutSet) = write { dao.deleteSet(set) }
+    fun configureReminders(enabled: Boolean, hour: Int, minute: Int, done: () -> Unit) = write {
+        reminderScheduler.configure(enabled, hour, minute)
+        done()
+    }
+    fun checkReminderNow() = write { reminderScheduler.checkNow() }
     fun deletePhoto(photo: ProgressPhoto, done: () -> Unit) = write {
         photoStorage.delete(photo)
         done()

@@ -20,6 +20,7 @@ An Android strength-training app for creating routines, logging sets, and review
 - Choose a 60-, 90-, or 120-second rest duration.
 - Run a 30-, 45-, or 60-second timed set after a five-second preparation countdown.
 - Enable optional accelerometer and proximity controls for timers.
+- Configure a daily training reminder in Settings and run an on-demand WorkManager check with a visible result.
 
 ## Screens and navigation
 
@@ -30,7 +31,7 @@ An Android strength-training app for creating routines, logging sets, and review
 | Routine editor | Create, update, or delete a routine |
 | Workout | Review totals, log, edit, and delete sets, use timers, finish the session |
 | History | Browse completed workouts, open their details, or delete them after confirmation |
-| Settings | Change appearance, rest duration, and hands-free controls |
+| Settings | Change appearance, rest duration, hands-free controls, and training reminders |
 | Progress photos | Browse saved check-ins, open the camera, and delete photos |
 | Photo check-in | Grant camera access, preview, switch cameras, capture and save |
 
@@ -163,7 +164,7 @@ Reports are generated under app/build/reports/, including tests/testDebugUnitTes
 ## Remaining assignment work
 
 - Verify CameraX preview, capture, permission handling, and saved-photo display on a working emulator or physical device.
-- A meaningful WorkManager background task and its observable result.
+- Verify reminder scheduling, notification permission, cancellation, and visible WorkManager results on a device.
 - Broader validation, timer, sensor, and Compose UI tests.
 - Portrait and landscape checks across every screen, plus light and dark screenshots.
 - Information architecture, wireframes, and a publicly accessible clickable prototype.
@@ -171,7 +172,15 @@ Reports are generated under app/build/reports/, including tests/testDebugUnitTes
 
 ## Reminder development
 
-The TrainingReminderWorker backend is being added with WorkManager 2.12.0. It checks the chosen local time, suppresses duplicate reminders on the same local date, skips days with a completed workout, and checks notification permission and channel availability. Its result is saved for display in Settings. ReminderPolicyTest checks time boundaries and daily suppression; both tests passed alongside the debug build on 2 December 2026. Scheduling controls and device verification are the next steps before this feature is available through the app.
+The TrainingReminderWorker backend is being added with WorkManager 2.12.0. It checks the chosen local time, suppresses duplicate reminders on the same local date, skips days with a completed workout, and checks notification permission and channel availability. Its result is saved for display in Settings. ReminderPolicyTest checks time boundaries and daily suppression; both tests passed alongside the debug build on 2 December 2026.
+
+ReminderScheduler manages a unique 15-minute periodic check and an on-demand check, requiring the battery to be above its low threshold. Enabling or changing the time replaces the periodic request. Disabling cancels both requests and dismisses the notification. App startup reconciles the saved setting while preserving an existing schedule. Reminder checks use local data and require no network connection. Delivery is approximate because WorkManager can defer background work.
+
+In Settings, enable Daily training reminder and grant notification permission when prompted. Use Change reminder time to select a 24-hour time, or Cancel to keep the current value. Check reminder now schedules a real one-time worker; its saved result and completion time appear in the card. Checks before the chosen time or after today's reminder return a no-reminder-due result. Notification denial and a disabled channel produce visible outcomes. Use Enable notifications to grant permission or open system settings. Device verification of this flow is still pending.
+
+ReminderSchedulerTest passed on the separate Android 15 verification emulator on 2 December 2026. It verifies the battery constraint, preservation of a schedule during startup reconciliation, replacement after a time change, cancellation when disabled, a real successful one-time worker and its output, and a visible persisted result. The test restores the previous reminder preferences. Notification delivery and Settings interaction still need their own device checks.
+
+ReminderNotificationTest is compiled and prepared to check blocked notifications, delivery, daily suppression, and completed-workout suppression. Its device run remains pending after the verification emulator exceeded a bounded boot wait on 3 December. The test grants notification permission on the test device and restores reminder preferences and the notification AppOp mode afterward.
 
 WorkManager references are the official [release notes](https://developer.android.com/jetpack/androidx/releases/work) and [work-request guide](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work).
 
