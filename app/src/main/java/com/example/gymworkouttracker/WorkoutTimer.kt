@@ -16,9 +16,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
-import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.sqrt
 
 @Composable
 fun WorkoutTimer(model: GymViewModel) {
@@ -54,51 +52,32 @@ fun WorkoutTimer(model: GymViewModel) {
 
     // Only listen while this screen is resumed and a gesture can perform an action.
     DisposableEffect(owner, manager, handsFree, phase) {
-        var stillSince = 0L
-        var lastMagnitude = Float.NaN
-        var covered = false
-        var sawFar = false
-        var coveredAt = 0L
+        val stillness = StillnessDetector()
+        val coverGesture = CoverGestureDetector()
         val listener = object : SensorEventListener {
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
             override fun onSensorChanged(event: SensorEvent) {
                 val now = SystemClock.elapsedRealtime()
                 if (phase == "armed" && event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
-                    val magnitude = sqrt(event.values.sumOf { (it * it).toDouble() }).toFloat()
-                    val still = abs(magnitude - SensorManager.GRAVITY_EARTH) < 0.5f &&
-                        lastMagnitude.isFinite() && abs(magnitude - lastMagnitude) < 0.15f
-                    lastMagnitude = magnitude
-                    if (!still) stillSince = 0
-                    else if (stillSince == 0L) stillSince = now
-                    else if (now - stillSince >= 1500) {
+                    if (stillness.update(event.values[0], event.values[1], event.values[2], now)) {
                         deadline = now + 5000
                         phase = "countdown"
                     }
                 }
                 if (phase == "rest" && event.sensor.type == Sensor.TYPE_PROXIMITY) {
                     val near = event.values[0] < minOf(event.sensor.maximumRange, 5f)
-                    if (!near && !covered) sawFar = true
-                    if (near && sawFar && !covered) {
-                        covered = true
-                        coveredAt = now
-                    }
-                    if (!near && covered) {
-                        if (now - coveredAt in 150..2000) {
-                            seconds = 0
-                            phase = "done"
-                        }
-                        covered = false
-                        sawFar = true
+                    if (coverGesture.update(near, now)) {
+                        seconds = 0
+                        phase = "done"
                     }
                 }
             }
         }
         fun stop() {
             manager.unregisterListener(listener)
-            stillSince = 0
-            covered = false
-            sawFar = false
+            stillness.reset()
+            coverGesture.reset()
         }
         fun start() {
             stop()

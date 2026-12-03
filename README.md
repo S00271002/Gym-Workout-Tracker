@@ -91,6 +91,8 @@ Enable Hands-free timers in Settings before opening an active workout.
 
 ### Accelerometer
 
+Stillness detection compares acceleration direction as well as magnitude, preventing a rotating phone with constant gravity magnitude from being treated as stationary. SensorGesturesTest has six passing local tests covering the stationary hold, rotation, movement/reset, invalid samples, proximity gesture sequencing, and short/long/interrupted covers. These tests verify the gesture rules; end-to-end sensor checks on a device remain pending.
+
 Choose Arm hands-free start and place the phone down. The app looks for approximately 1.5 seconds of stable acceleration near gravity, then begins a five-second preparation countdown followed by the chosen timed-set duration. Start timed set provides a manual control.
 
 ### Proximity sensor
