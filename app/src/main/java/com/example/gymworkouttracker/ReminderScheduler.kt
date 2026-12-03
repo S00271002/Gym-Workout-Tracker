@@ -66,6 +66,8 @@ class ReminderScheduler(context: Context) {
                 ).result.get(15, TimeUnit.SECONDS)
             } else {
                 workManager.cancelUniqueWork(PERIODIC_NAME).result.get(15, TimeUnit.SECONDS)
+                workManager.cancelUniqueWork(CHECK_NAME).result.get(15, TimeUnit.SECONDS)
+                NotificationManagerCompat.from(context).cancel(TrainingReminderWorker.NOTIFICATION_ID)
             }
         }
     }

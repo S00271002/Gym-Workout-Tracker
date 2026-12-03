@@ -61,6 +61,19 @@ class ReminderSchedulerTest {
             assertTrue(manager.getWorkInfosForUniqueWork(ReminderScheduler.PERIODIC_NAME)
                 .get(10, TimeUnit.SECONDS).all { it.state.isFinished })
             assertFalse(scheduler.settings().enabled)
+
+            // Recover from a process interruption after the off setting was saved.
+            scheduler.configure(true, 12, 0)
+            val delayed = androidx.work.OneTimeWorkRequestBuilder<TrainingReminderWorker>()
+                .setInitialDelay(1, TimeUnit.HOURS).build()
+            manager.enqueueUniqueWork(ReminderScheduler.CHECK_NAME, androidx.work.ExistingWorkPolicy.KEEP, delayed)
+                .result.get(10, TimeUnit.SECONDS)
+            preferences.edit().putBoolean("reminder_enabled", false).commit()
+            scheduler.ensureScheduled()
+            assertTrue(manager.getWorkInfosForUniqueWork(ReminderScheduler.PERIODIC_NAME)
+                .get(10, TimeUnit.SECONDS).all { it.state.isFinished })
+            assertTrue(manager.getWorkInfosForUniqueWork(ReminderScheduler.CHECK_NAME)
+                .get(10, TimeUnit.SECONDS).all { it.state.isFinished })
         } finally {
             scheduler.configure(false, original.hour, original.minute)
             val editor = preferences.edit()
