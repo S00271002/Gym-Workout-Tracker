@@ -41,7 +41,14 @@ fun PhotoCameraScreen(model: GymViewModel, close: () -> Unit) {
     var attached by remember { mutableStateOf(false) }
     var cameraError by remember { mutableStateOf<String?>(null) }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permission = it }
-    val previewView = remember { PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
+    val previewView = remember {
+        PreviewView(context).apply {
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            // Keep the native camera texture inside its viewport when the form scrolls.
+            outlineProvider = android.view.ViewOutlineProvider.BOUNDS
+            clipToOutline = true
+        }
+    }
     val preview = remember { Preview.Builder().build() }
     val capture = remember { ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build() }
 

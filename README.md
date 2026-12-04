@@ -197,3 +197,5 @@ WorkManager references are the official [release notes](https://developer.androi
 Keep each development step small and give it a commit message describing the completed change. Check the affected behavior before committing, and update this README when setup or features change.
 
 Source, resources, Gradle build files, the wrapper, Room schema, and tests are included in Git. Generated build output, Gradle caches, and the local SDK path are ignored.
+
+Camera permission denial was checked through the Android 15 system prompt on 3 December 2026. After choosing Don't allow, the app kept its explanation, Allow camera button and app-settings recovery link visible, including after landscape rotation. Granted-camera landscape controls were also reached by scrolling. That check exposed the native preview drawing over the caption; the preview now clips to its view outline. A follow-up screenshot showed the caption unobscured, and PhotoCheckInTest passed again with actual capture, recreation and confirmed deletion.
