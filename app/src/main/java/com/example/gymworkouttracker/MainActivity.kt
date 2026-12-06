@@ -1,5 +1,6 @@
 package com.example.gymworkouttracker
 
+import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,6 +14,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +53,15 @@ fun GymApp(model: GymViewModel = viewModel()) {
         "Dark" -> true
         "Light" -> false
         else -> isSystemInDarkTheme()
+    }
+    val view = LocalView.current
+    SideEffect {
+        (view.context as? Activity)?.let { activity ->
+            WindowCompat.getInsetsController(activity.window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
     }
     GymWorkoutTrackerTheme(darkTheme = dark, dynamicColor = false) {
         Scaffold(

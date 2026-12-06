@@ -198,4 +198,12 @@ Keep each development step small and give it a commit message describing the com
 
 Source, resources, Gradle build files, the wrapper, Room schema, and tests are included in Git. Generated build output, Gradle caches, and the local SDK path are ignored.
 
+Process-restart persistence was checked on the separate Android 15 emulator on 3 December 2026: a routine and exercise created through the UI remained visible after force-stopping the package, confirming its process had ended, and cold-starting a new process. The test-owned routine was then deleted through the confirmation UI. This check covers routines; it does not claim a restart check for every data type.
+
 Camera permission denial was checked through the Android 15 system prompt on 3 December 2026. After choosing Don't allow, the app kept its explanation, Allow camera button and app-settings recovery link visible, including after landscape rotation. Granted-camera landscape controls were also reached by scrolling. That check exposed the native preview drawing over the caption; the preview now clips to its view outline. A follow-up screenshot showed the caption unobscured, and PhotoCheckInTest passed again with actual capture, recreation and confirmed deletion.
+
+On 3 December 2026, injected Android emulator accelerometer events triggered the real workout countdown/timed set, and a far-near-far proximity gesture ended rest. Sensor registration history showed accelerometer unregistration after backgrounding and registration on resume. The original sensor values and hands-free setting were restored. Missing-hardware fallback still needs a device-level check.
+
+Selecting Dark while Android stayed in Light mode exposed low-contrast status icons. System bar icon appearance now follows the app's chosen theme. Dark and Light Settings screenshots on the Android 15 emulator confirmed readable icons after switching; the original System preference was restored. The wider screen/orientation visual review remains in progress.
+
+A 28-screenshot review on 3 December 2026 covered Today, Routines, the routine editor, History, Settings, progress photos and the active workout in Light/Dark and portrait/landscape. Screens remained readable, with scrolling reaching the editor and set-entry controls in landscape. The run used empty routine/history lists, an existing photo and an active workout; it does not claim exhaustive coverage of every populated detail or dialog state.
