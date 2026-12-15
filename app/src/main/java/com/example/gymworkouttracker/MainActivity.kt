@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -67,17 +69,17 @@ fun GymApp(model: GymViewModel = viewModel()) {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Gym Workout Tracker") },
+                    title = { Text("GYM TRACKER", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
                     navigationIcon = {
-                        if (route !in listOf("today", "routines", "history", "settings")) {
+                        if (route !in listOf("today", "routines", "history", "progress", "settings")) {
                             TextButton(onClick = { nav.popBackStack() }) { Text("Back") }
                         }
                     }
                 )
             },
             bottomBar = {
-                NavigationBar {
-                    listOf("today" to "Today", "routines" to "Routines", "history" to "History", "settings" to "Settings").forEach { (path, label) ->
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    listOf("today" to "Workout", "history" to "History", "progress" to "Progress", "settings" to "Settings").forEach { (path, label) ->
                         NavigationBarItem(
                             selected = route == path,
                             onClick = {
@@ -87,7 +89,7 @@ fun GymApp(model: GymViewModel = viewModel()) {
                                     restoreState = true
                                 }
                             },
-                            icon = { Text(label.take(1)) },
+                            icon = { NavGlyph(path) },
                             label = { Text(label) }
                         )
                     }
@@ -96,28 +98,10 @@ fun GymApp(model: GymViewModel = viewModel()) {
         ) { padding ->
             NavHost(navController = nav, startDestination = "today", modifier = Modifier.padding(padding)) {
                 composable("today") {
-                    Screen {
-                        Text("Ready for your next set?", style = MaterialTheme.typography.headlineMedium)
-                        val active = workouts.firstOrNull { it.finishedAt == null }
-                        if (active != null) {
-                            InfoCard("Workout in progress", active.name) {
-                                Button(onClick = { nav.navigate("workout/${active.id}") }) { Text("Resume workout") }
-                            }
-                        } else {
-                            Button(onClick = { model.start("Quick workout") { nav.navigate("workout/$it") } }) { Text("Start quick workout") }
-                        }
-                        Text("Your progress", style = MaterialTheme.typography.titleLarge)
-                        Text("${workouts.count { it.finishedAt != null }} workouts completed")
-                        Text("${sets.size} sets logged")
-                        OutlinedButton(onClick = { nav.navigate("photos") }) { Text("Progress photos") }
-                        Text("Start from a routine", style = MaterialTheme.typography.titleLarge)
-                        if (routines.isEmpty()) Text("Create a routine to keep your favourite exercises together.")
-                        routines.forEach { routine ->
-                            InfoCard(routine.name, routine.exercises) {
-                                Button(onClick = { model.start(routine.name) { nav.navigate("workout/$it") } }) { Text("Start workout") }
-                            }
-                        }
-                    }
+                    WorkoutHome(routines, workouts, sets,
+                        start = { name -> model.start(name) { nav.navigate("workout/$it") } },
+                        resume = { nav.navigate("workout/$it") },
+                        edit = { nav.navigate("routine/$it") })
                 }
                 composable("routines") {
                     Screen {
@@ -140,7 +124,9 @@ fun GymApp(model: GymViewModel = viewModel()) {
                     val id = destination.arguments!!.getLong("id")
                     val workout = workouts.find { it.id == id }
                     val suggestions = routines.find { it.name == workout?.name }?.exercises.orEmpty()
-                    WorkoutScreen(workout, sets.filter { it.workoutId == id }, suggestions, model)
+                    WorkoutScreen(workout, sets.filter { it.workoutId == id }, suggestions, model) {
+                        nav.navigate("history") { popUpTo("today"); launchSingleTop = true }
+                    }
                 }
                 composable("history") {
                     var deletingId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -179,6 +165,7 @@ fun GymApp(model: GymViewModel = viewModel()) {
                     }
                     LaunchedEffect(error) { if (error != null) deleting = false }
                 }
+                composable("progress") { ProgressScreen(workouts, sets) { nav.navigate("photos") } }
                 composable("settings") { SettingsScreen(model) }
                 composable("photos") { ProgressPhotosScreen(model) { nav.navigate("camera") } }
                 composable("camera") { PhotoCameraScreen(model) { nav.popBackStack() } }
@@ -206,7 +193,7 @@ fun Screen(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 fun InfoCard(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
+    OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium)
@@ -225,6 +212,10 @@ fun RoutineEditor(id: Long, routine: Routine?, model: GymViewModel, close: () ->
         Text(if (id == 0L) "Create routine" else "Edit routine", style = MaterialTheme.typography.headlineMedium)
         OutlinedTextField(name, { name = it }, label = { Text("Routine name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(exercises, { exercises = it }, label = { Text("Exercises, one per line") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+        Text("Exercise library", style = MaterialTheme.typography.titleMedium)
+        ExercisePicker { selected ->
+            exercises = (exercises.lines().filter { it.isNotBlank() } + selected).distinct().joinToString("\n")
+        }
         Button(enabled = name.isNotBlank() && exercises.isNotBlank() && !saving, onClick = {
             saving = true
             model.saveRoutine(id, name, exercises) { close() }
@@ -240,135 +231,12 @@ fun RoutineEditor(id: Long, routine: Routine?, model: GymViewModel, close: () ->
 }
 
 @Composable
-fun WorkoutScreen(workout: Workout?, sets: List<WorkoutSet>, suggestions: String, model: GymViewModel) {
-    if (workout == null) {
-        Screen { Text("Loading workout…") }
-        return
-    }
-    var exercise by rememberSaveable(workout.id) { mutableStateOf(suggestions.lineSequence().firstOrNull().orEmpty()) }
-    var weight by rememberSaveable(workout.id) { mutableStateOf("") }
-    var reps by rememberSaveable(workout.id) { mutableStateOf("") }
-    var editingId by rememberSaveable(workout.id) { mutableLongStateOf(0) }
-    var deleting by remember { mutableStateOf<WorkoutSet?>(null) }
-    var finish by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var renaming by rememberSaveable(workout.id) { mutableStateOf(false) }
-    var workoutName by rememberSaveable(workout.id) { mutableStateOf(workout.name) }
-    var savingName by remember { mutableStateOf(false) }
-    val active = workout.finishedAt == null
-    val kg = weight.trim().toDoubleOrNull()
-    val count = reps.trim().toIntOrNull()
-    Screen {
-        Text(workout.name, style = MaterialTheme.typography.headlineMedium)
-        if (!active) {
-            TextButton(onClick = {
-                workoutName = workout.name
-                renaming = true
-            }) { Text("Rename workout") }
-        }
-        Text(formatDate(workout.startedAt))
-        InfoCard("Workout summary", "${sets.size} sets · ${sets.sumOf { it.reps.toLong() }} total reps") {
-            val volume = sets.sumOf { it.weight * it.reps }
-            Text("${String.format(Locale.getDefault(), "%,.1f", volume)} kg lifting volume")
-            Text("Volume is the sum of weight × reps for your logged sets.")
-        }
-        if (active) {
-            OutlinedTextField(exercise, { exercise = it }, label = { Text("Exercise") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            suggestions.lines().filter { it.isNotBlank() }.forEach { name ->
-                SuggestionChip(onClick = { exercise = name }, label = { Text(name) })
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(weight, { weight = it }, label = { Text("Weight (kg)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(reps, { reps = it }, label = { Text("Reps") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
-            }
-            Button(
-                enabled = !busy && exercise.isNotBlank() && kg != null && kg.isFinite() && kg >= 0 && count != null && count > 0,
-                onClick = {
-                    busy = true
-                    model.saveSet(WorkoutSet(editingId, workout.id, exercise, kg!!, count!!)) {
-                        reps = ""
-                        editingId = 0
-                        busy = false
-                    }
-                }
-            ) { Text(if (editingId == 0L) "Log set" else "Save changes") }
-            if (editingId != 0L) TextButton(onClick = { editingId = 0; reps = "" }) { Text("Cancel edit") }
-            WorkoutTimer(model)
-        }
-        Text("Logged sets", style = MaterialTheme.typography.titleLarge)
-        if (sets.isEmpty()) Text("Your sets will appear here after you log them.")
-        sets.forEachIndexed { index, set ->
-            InfoCard("Set ${index + 1} · ${set.exercise}", "${set.weight} kg × ${set.reps} reps") {
-                if (active) {
-                    Row {
-                        TextButton(onClick = {
-                            editingId = set.id
-                            exercise = set.exercise
-                            weight = set.weight.toString()
-                            reps = set.reps.toString()
-                        }) { Text("Edit") }
-                        TextButton(onClick = { deleting = set }) { Text("Delete") }
-                    }
-                }
-            }
-        }
-        if (active) OutlinedButton(onClick = { finish = true }) { Text("Finish workout") }
-    }
-    deleting?.let { set ->
-        ConfirmDelete("Delete this set?", { deleting = null }) {
-            model.deleteSet(set)
-            if (editingId == set.id) editingId = 0
-            deleting = null
-        }
-    }
-    if (finish) AlertDialog(
-        onDismissRequest = { finish = false },
-        title = { Text("Finish workout?") },
-        text = { Text("Your ${sets.size} logged sets will be saved in history.") },
-        confirmButton = { TextButton(onClick = { model.finish(workout.id) { finish = false } }) { Text("Finish") } },
-        dismissButton = { TextButton(onClick = { finish = false }) { Text("Cancel") } }
-    )
-    val error by model.error.collectAsStateWithLifecycle()
-    LaunchedEffect(error) {
-        if (error != null) {
-            busy = false
-            savingName = false
-        }
-    }
-    if (renaming) AlertDialog(
-        onDismissRequest = { if (!savingName) renaming = false },
-        title = { Text("Rename workout") },
-        text = {
-            OutlinedTextField(
-                value = workoutName,
-                onValueChange = { workoutName = it },
-                label = { Text("Workout name") },
-                singleLine = true,
-                enabled = !savingName
-            )
-        },
-        confirmButton = {
-            TextButton(enabled = workoutName.isNotBlank() && !savingName, onClick = {
-                savingName = true
-                model.renameWorkout(workout.id, workoutName) {
-                    renaming = false
-                    savingName = false
-                }
-            }) { Text("Save") }
-        },
-        dismissButton = {
-            TextButton(enabled = !savingName, onClick = { renaming = false }) { Text("Cancel") }
-        }
-    )
-}
-
-@Composable
 fun SettingsScreen(model: GymViewModel) {
     val theme by model.theme.collectAsStateWithLifecycle()
     val rest by model.restSeconds.collectAsStateWithLifecycle()
     val handsFree by model.handsFree.collectAsStateWithLifecycle()
     Screen {
-        Text("Settings", style = MaterialTheme.typography.headlineMedium)
+        Text("Make it yours", style = MaterialTheme.typography.headlineMedium)
         Text("Appearance", style = MaterialTheme.typography.titleLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("System", "Light", "Dark").forEach { value ->

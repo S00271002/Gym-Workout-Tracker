@@ -24,7 +24,8 @@ class PhotoCheckInTest {
         val dao = GymDatabase.get(context).workouts()
         val storage = PhotoStorage(context, dao)
         try {
-            compose.onNodeWithText("Progress photos").performClick()
+            compose.onNodeWithText("Progress", substring = false).performClick()
+            compose.onNodeWithText("Progress photos").performScrollTo().performClick()
             compose.onNodeWithText("Take progress photo").performClick()
             compose.waitUntil(30_000) {
                 compose.onAllNodes(hasText("Capture and save") and isEnabled()).fetchSemanticsNodes().isNotEmpty()

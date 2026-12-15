@@ -11,11 +11,11 @@ An Android strength-training app for creating routines, logging sets, and review
 - Edit and delete sets during an active workout.
 - Finish a workout and view its sets in History.
 - Rename a completed workout from its details screen, with Save and Cancel controls.
-- Open Progress photos from Today to capture, browse, and delete check-ins after confirmation.
+- Open Progress photos from the Progress tab to capture, browse, and delete check-ins after confirmation.
 - Use an in-app CameraX preview, switch front/back cameras, and save a photo with an optional caption.
 - Delete a completed workout and its logged sets from History after confirmation.
 - Store routines, workouts, and sets locally with Room.
-- View total sets, reps, and lifting volume in each workout. Volume is calculated as the sum of weight multiplied by reps.
+- View duration, set count, and lifting volume in each workout. Volume is calculated as the sum of weight multiplied by reps.
 - Choose System, Light, or Dark appearance.
 - Choose a 60-, 90-, or 120-second rest duration.
 - Run a 30-, 45-, or 60-second timed set after a five-second preparation countdown.
@@ -26,16 +26,20 @@ An Android strength-training app for creating routines, logging sets, and review
 
 | Screen | Main actions |
 | --- | --- |
-| Today | Start or resume a workout, view totals, start a routine |
-| Routines | Browse routines and open the routine editor |
+| Workout tab | Start or resume a workout and manage routines |
+| Progress | See recent volume, best weights, and progress photos |
 | Routine editor | Create, update, or delete a routine |
-| Workout | Review totals, log, edit, and delete sets, use timers, finish the session |
+| Active workout | Choose exercises, review previous sets, log and edit sets, use timers, or finish the session |
 | History | Browse completed workouts, open their details, or delete them after confirmation |
 | Settings | Change appearance, rest duration, hands-free controls, and training reminders |
 | Progress photos | Browse saved check-ins, open the camera, and delete photos |
 | Photo check-in | Grant camera access, preview, switch cameras, capture and save |
 
 Navigation Compose defines these destinations in MainActivity.kt. Completed workout details use the Workout screen with its saved set list.
+
+## Design evidence and clickable prototype
+
+Open the [public Penpot prototype](https://design.penpot.app/?screen=viewer&file-id=d8b5dc91-8a10-80c6-8009-19dd2f2c8c83&page-id=d8b5dc91-8a10-80c6-8009-19dd2f2c8c84&section=interactions&frame-id=a7c7d4b1-772e-809e-8009-19dd721d14dd&index=0&share-id=966c1646-ae60-4acd-acf1-309747ed2cdd). It uses fixed sample data to show the exercise picker, set table, finish confirmation and Progress screen. The report also includes the earlier sitemap, wireframes, landscape and dark theme studies.
 
 ## Build and run
 
@@ -73,17 +77,11 @@ On macOS or Linux, use ./gradlew in place of .\gradlew.bat.
 
 ## Try the main workout flow
 
-1. Open Routines, choose Create routine, enter a name, and enter exercises one per line.
-2. Save the routine and start it from Today.
-3. Select or enter an exercise, enter a weight such as 60 and reps such as 8, then choose Log set.
-4. The set appears below the timer. Logging keeps the weight and clears the reps for the next set.
-5. Use Edit to correct a set, or Delete to remove it after confirmation.
-6. Close and reopen the app, then use Resume workout to inspect the saved sets.
-7. Finish the workout and open it from History.
-   Choose Rename workout to give the completed session a more descriptive name. Blank names cannot be saved.
-8. To remove a completed session, choose Delete workout in History. Cancel keeps it. Confirming Delete removes the workout and its sets.
-
-Room stores data in the app's local gym.db database. Settings are saved in SharedPreferences. Clearing app storage or uninstalling the app can remove local data.
+1. In Workout, start an empty workout or choose a saved routine.
+2. Tap Add exercise to select a movement from the library or enter a custom name.
+3. Enter weight and reps, then tap the checkmark. The set appears in that exercise's table and rest starts automatically.
+4. Tap Finish and Save workout to open History. The next session shows the previous set for that exercise.
+5. Open Progress to see recent training volume, best weights and progress photos.
 
 ## Hands-free timers
 

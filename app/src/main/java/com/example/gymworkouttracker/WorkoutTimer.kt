@@ -19,7 +19,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.ceil
 
 @Composable
-fun WorkoutTimer(model: GymViewModel) {
+fun WorkoutTimer(model: GymViewModel, restTrigger: Int = 0) {
     val context = LocalContext.current
     val manager = remember { context.getSystemService(Context.SENSOR_SERVICE) as SensorManager }
     val accelerometer = remember { manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) }
@@ -31,6 +31,16 @@ fun WorkoutTimer(model: GymViewModel) {
     var seconds by rememberSaveable { mutableIntStateOf(0) }
     var setDuration by rememberSaveable { mutableIntStateOf(30) }
     val owner = LocalLifecycleOwner.current
+
+    var handledTrigger by rememberSaveable { mutableIntStateOf(restTrigger) }
+    LaunchedEffect(restTrigger) {
+        if (restTrigger != handledTrigger) {
+            handledTrigger = restTrigger
+            deadline = SystemClock.elapsedRealtime() + rest * 1000L
+            seconds = rest
+            phase = "rest"
+        }
+    }
 
     // Absolute monotonic deadlines keep elapsed time correct across rotation/backgrounding.
     LaunchedEffect(phase, deadline) {

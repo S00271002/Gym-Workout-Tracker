@@ -1,0 +1,248 @@
+package com.example.gymworkouttracker
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val exerciseLibrary = listOf(
+    "Bench Press (Barbell)", "Incline Bench Press (Dumbbell)", "Squat (Barbell)",
+    "Deadlift (Barbell)", "Romanian Deadlift", "Lat Pulldown", "Seated Cable Row",
+    "Overhead Press", "Lateral Raise", "Bicep Curl (Dumbbell)", "Triceps Pushdown",
+    "Leg Press", "Leg Extension", "Leg Curl", "Calf Raise", "Pull Up", "Push Up"
+)
+
+@Composable
+fun NavGlyph(path: String) {
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(Modifier.size(24.dp)) {
+        val w = size.width; val h = size.height
+        fun line(x: Float, y: Float, xx: Float, yy: Float) = drawLine(tint, Offset(w*x,h*y), Offset(w*xx,h*yy), 2.dp.toPx(), StrokeCap.Round)
+        when(path) {
+            "today" -> { line(.15f,.5f,.85f,.5f); line(.2f,.25f,.2f,.75f); line(.35f,.15f,.35f,.85f); line(.65f,.15f,.65f,.85f); line(.8f,.25f,.8f,.75f) }
+            "history" -> { drawCircle(tint, w*.36f, style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())); line(.5f,.28f,.5f,.5f); line(.5f,.5f,.7f,.6f) }
+            "progress" -> { line(.2f,.8f,.2f,.5f); line(.5f,.8f,.5f,.35f); line(.8f,.8f,.8f,.15f) }
+            else -> { drawCircle(tint,w*.33f,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())); drawCircle(tint,w*.11f) }
+        }
+    }
+}
+
+@Composable
+fun WorkoutHome(routines: List<Routine>, workouts: List<Workout>, sets: List<WorkoutSet>, start: (String)->Unit, resume: (Long)->Unit, edit: (Long)->Unit) {
+    val active = workouts.firstOrNull { it.finishedAt == null }
+    Screen {
+        Text("Workout", style=MaterialTheme.typography.headlineLarge, fontWeight=FontWeight.Bold)
+        Text("A little stronger, every session.", color=MaterialTheme.colorScheme.onSurfaceVariant)
+        if(active != null) {
+            InfoCard("Workout in progress", active.name) {
+                Button(onClick={resume(active.id)}, modifier=Modifier.fillMaxWidth()) { Text("Resume workout") }
+            }
+        } else {
+            Button(onClick={start("Quick workout")}, modifier=Modifier.fillMaxWidth().height(52.dp)) { Text("+  Start empty workout") }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween) {
+            Text("My routines", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
+            TextButton(onClick={edit(0)}) { Text("+ New routine") }
+        }
+        if(routines.isEmpty()) {
+            InfoCard("Build your first routine", "Choose your exercises once. Come back to them every workout.") {
+                OutlinedButton(onClick={edit(0)}) { Text("Create routine") }
+            }
+        }
+        routines.forEach { routine ->
+            val names = routine.exercises.lines().filter { it.isNotBlank() }
+            InfoCard(routine.name, "${names.size} exercises") {
+                names.take(4).forEach { Text(it, style=MaterialTheme.typography.bodyMedium, color=MaterialTheme.colorScheme.onSurfaceVariant) }
+                if(names.size>4) Text("+ ${names.size-4} more")
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Button(onClick={if(active != null) resume(active.id) else start(routine.name)}, modifier=Modifier.weight(1f)) { Text(if(active != null) "Resume workout" else "Start workout") }
+                    OutlinedButton(onClick={edit(routine.id)}) { Text("Edit") }
+                }
+            }
+        }
+        val finished = workouts.filter { it.finishedAt != null }
+        Text("Your training", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
+        StatsRow(listOf("Workouts" to finished.size.toString(), "Sets" to sets.count { s -> finished.any { it.id==s.workoutId } }.toString()))
+    }
+}
+
+@Composable
+fun StatsRow(values: List<Pair<String,String>>) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        values.forEach { (label,value) ->
+            Card(Modifier.weight(1f), colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer)) {
+                Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text(value, style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
+                    Text(label, style=MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ExercisePicker(add: (String)->Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    OutlinedButton(onClick={open=true}, modifier=Modifier.fillMaxWidth()) { Text("+ Add exercise") }
+    if(open) AlertDialog(onDismissRequest={open=false}, title={Text("Add exercise")}, text={
+        Column {
+            OutlinedTextField(query,{query=it},label={Text("Search or create exercise")},singleLine=true)
+            exerciseLibrary.filter { it.contains(query,true) }.take(6).forEach { name ->
+                TextButton(onClick={add(name); open=false; query=""}) { Text(name) }
+            }
+        }
+    }, confirmButton={
+        TextButton(enabled=query.isNotBlank(),onClick={add(query.trim()); open=false; query=""}) { Text("Add custom exercise") }
+    }, dismissButton={TextButton(onClick={open=false}){Text("Cancel")}})
+}
+
+@Composable
+fun WorkoutScreen(workout: Workout?, sets: List<WorkoutSet>, suggestions: String, model: GymViewModel, finished: ()->Unit) {
+    if(workout == null) { Screen { Text("Loading workout…") }; return }
+    val allSets by model.sets.collectAsStateWithLifecycle()
+    val workouts by model.workouts.collectAsStateWithLifecycle()
+    val error by model.error.collectAsStateWithLifecycle()
+    var extra by rememberSaveable(workout.id) { mutableStateOf("") }
+    var finish by remember { mutableStateOf(false) }
+    var discard by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var restTrigger by rememberSaveable(workout.id) { mutableIntStateOf(0) }
+    var rename by remember { mutableStateOf(false) }
+    var name by rememberSaveable(workout.id) { mutableStateOf(workout.name) }
+    val active = workout.finishedAt == null
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(active) { while(active) { now=System.currentTimeMillis(); delay(1000) } }
+    LaunchedEffect(error) { if(error != null) busy=false }
+    val minutes = ((workout.finishedAt ?: now)-workout.startedAt).coerceAtLeast(0)/60000
+    val names = (suggestions.lines()+sets.map{it.exercise}+extra.lines()).filter{it.isNotBlank()}.distinct()
+    val previousWorkoutIds = workouts.filter{it.finishedAt != null && it.startedAt < workout.startedAt}.map{it.id}.toSet()
+    Screen {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+            Text(if(active) "Log workout" else "Workout details",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+            if(active) Button(enabled=!busy && sets.isNotEmpty(),onClick={finish=true}){Text("Finish")}
+        }
+        Text(workout.name,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
+        TextButton(onClick={name=workout.name; rename=true}){Text("Rename workout")}
+        StatsRow(listOf("Duration" to "$minutes min", "Volume" to "${number(sets.sumOf{it.weight*it.reps})} kg", "Sets" to sets.size.toString()))
+        if(active) WorkoutTimer(model, restTrigger)
+        if(names.isEmpty()) InfoCard("Your workout starts here", "Add an exercise, enter your weight and reps, then tap the checkmark to log a set.") {}
+        names.forEach { exercise ->
+            val exerciseSets=sets.filter{it.exercise==exercise}
+            val previousId=workouts.firstOrNull{it.id in previousWorkoutIds && allSets.any{s -> s.workoutId==it.id && s.exercise==exercise}}?.id
+            val previous=allSets.filter{it.workoutId==previousId && it.exercise==exercise}
+            ExerciseLog(workout.id, exercise, exerciseSets, previous, active, model) { restTrigger++ }
+        }
+        if(active) {
+            ExercisePicker { extra=(extra.lines()+it).joinToString("\n") }
+            TextButton(enabled=!busy,onClick={discard=true}){Text("Discard workout",color=MaterialTheme.colorScheme.error)}
+        } else {
+            Text(SimpleDateFormat("EEE d MMM yyyy · HH:mm",Locale.getDefault()).format(Date(workout.startedAt)),color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if(finish) AlertDialog(onDismissRequest={if(!busy)finish=false}, title={Text("Finish workout?")},text={Text("Save ${sets.size} sets to your workout history?")}, confirmButton={TextButton(enabled=!busy,onClick={busy=true; model.finish(workout.id){finish=false; finished()}}){Text("Save workout")}},dismissButton={TextButton(enabled=!busy,onClick={finish=false}){Text("Cancel")}})
+    if(discard) AlertDialog(onDismissRequest={if(!busy)discard=false},title={Text("Discard workout?")},text={Text("This removes this workout and its logged sets.")},confirmButton={TextButton(enabled=!busy,onClick={busy=true; model.deleteWorkout(workout){discard=false; finished()}}){Text("Discard")}},dismissButton={TextButton(enabled=!busy,onClick={discard=false}){Text("Keep training")}})
+    if(rename) AlertDialog(onDismissRequest={if(!busy)rename=false},title={Text("Rename workout")},text={OutlinedTextField(name,{name=it},label={Text("Workout name")})},confirmButton={TextButton(enabled=name.isNotBlank() && !busy,onClick={busy=true;model.renameWorkout(workout.id,name){rename=false;busy=false}}){Text("Save")}},dismissButton={TextButton(enabled=!busy,onClick={rename=false}){Text("Cancel")}})
+}
+
+@Composable
+private fun ExerciseLog(workoutId: Long, exercise: String, sets: List<WorkoutSet>, previous: List<WorkoutSet>, active: Boolean, model: GymViewModel, logged: ()->Unit) {
+    var weight by rememberSaveable(workoutId, exercise) { mutableStateOf("") }
+    var reps by rememberSaveable(workoutId, exercise) { mutableStateOf("") }
+    var editing by rememberSaveable(workoutId,exercise) { mutableLongStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<WorkoutSet?>(null) }
+    val error by model.error.collectAsStateWithLifecycle()
+    LaunchedEffect(error){if(error!=null)busy=false}
+    val last=previous.getOrNull(sets.size) ?: previous.lastOrNull()
+    LaunchedEffect(last?.id) { if(weight.isEmpty() && reps.isEmpty() && last!=null) {weight=number(last.weight);reps=last.reps.toString()} }
+    OutlinedCard(Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            Text(exercise,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
+            Row(Modifier.fillMaxWidth()) {
+                Text("SET",Modifier.weight(.5f),style=MaterialTheme.typography.labelSmall)
+                Text("PREVIOUS",Modifier.weight(1.3f),style=MaterialTheme.typography.labelSmall)
+                Text("KG × REPS",Modifier.weight(1.3f),style=MaterialTheme.typography.labelSmall)
+                Text("",Modifier.weight(.9f))
+            }
+            sets.forEachIndexed { index,set ->
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Text("${index+1}",Modifier.weight(.5f),fontWeight=FontWeight.Bold)
+                    Text(previous.getOrNull(index)?.let{"${number(it.weight)} × ${it.reps}"} ?: "—",Modifier.weight(1.3f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${number(set.weight)} × ${set.reps}",Modifier.weight(1.3f),fontWeight=FontWeight.Medium)
+                    if(active) TextButton(onClick={editing=set.id;weight=number(set.weight);reps=set.reps.toString()},contentPadding=PaddingValues(0.dp),modifier=Modifier.weight(.9f)){Text("Edit")}
+                    else Text("✓",Modifier.weight(.9f),color=Color(0xFF218552))
+                }
+                if(editing==set.id) TextButton(onClick={deleting=set}){Text("Delete set",color=MaterialTheme.colorScheme.error)}
+            }
+            if(active) {
+                if(last!=null) Text("Previous: ${number(last.weight)} kg × ${last.reps} reps",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    OutlinedTextField(weight,{weight=it},label={Text("kg")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.weight(1f))
+                    OutlinedTextField(reps,{reps=it},label={Text("Reps")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.weight(1f))
+                    val kg=weight.toDoubleOrNull();val count=reps.toIntOrNull()
+                    Button(enabled=!busy && kg!=null && kg.isFinite() && kg>=0 && count!=null && count>0,onClick={
+                        busy=true
+                        val isNew=editing==0L
+                        model.saveSet(WorkoutSet(editing,workoutId,exercise,kg!!,count!!)){editing=0;busy=false;if(isNew)logged()}
+                    },contentPadding=PaddingValues(12.dp),modifier=Modifier.height(52.dp)) { Text(if(editing==0L) "✓" else "Save") }
+                }
+                Text(if(editing==0L) "Tap ✓ to log a completed set and start rest." else "Editing a logged set",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if(editing!=0L) TextButton(onClick={editing=0;weight="";reps=""}){Text("Cancel edit")}
+            }
+        }
+    }
+    deleting?.let { set -> ConfirmDelete("Delete this set?",{deleting=null}){model.deleteSet(set);editing=0;deleting=null} }
+}
+
+private fun number(value: Double) = if(value%1.0==0.0) value.toLong().toString() else value.toString()
+
+@Composable
+fun ProgressScreen(workouts: List<Workout>, sets: List<WorkoutSet>, photos: ()->Unit) {
+    val completed=workouts.filter{it.finishedAt!=null}
+    val completedIds=completed.map{it.id}.toSet()
+    val logged=sets.filter{it.workoutId in completedIds}
+    Screen {
+        Text("Progress",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
+        Text("See your hard work add up.",color=MaterialTheme.colorScheme.onSurfaceVariant)
+        StatsRow(listOf("Workouts" to completed.size.toString(),"Total sets" to logged.size.toString()))
+        InfoCard("Training volume", "${number(logged.sumOf{it.weight*it.reps})} kg lifted across completed workouts") {
+            Text("Last 7 workouts",style=MaterialTheme.typography.labelLarge)
+            val recent=completed.take(7).reversed()
+            val volumes=recent.map{w -> logged.filter{it.workoutId==w.id}.sumOf{it.weight*it.reps}}
+            val max=volumes.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
+            val blue=MaterialTheme.colorScheme.primary
+            if(recent.isEmpty()) Text("Finish your first workout to start your chart.")
+            else Canvas(Modifier.fillMaxWidth().height(130.dp)) {
+                volumes.forEachIndexed{i,v ->
+                    val x=size.width*(i+.5f)/volumes.size
+                    drawLine(blue,Offset(x,size.height),Offset(x,size.height-(v/max*size.height*.9).toFloat().coerceAtLeast(3f)),(size.width/volumes.size*.45f),StrokeCap.Round)
+                }
+            }
+        }
+        OutlinedButton(onClick=photos,modifier=Modifier.fillMaxWidth()){Text("Progress photos")}
+        Text("Exercise records",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+        if(logged.isEmpty()) Text("Your best lifts will appear here after you finish a workout.")
+        logged.groupBy{it.exercise}.toSortedMap().forEach{(name,history) ->
+            val best=history.maxBy{it.weight}
+            InfoCard(name,"Best weight: ${number(best.weight)} kg × ${best.reps}") {
+                Text("${history.size} completed sets · ${number(history.sumOf{it.weight*it.reps})} kg total volume")
+            }
+        }
+    }
+}
