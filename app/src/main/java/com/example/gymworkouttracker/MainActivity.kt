@@ -7,7 +7,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,14 +15,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
@@ -42,13 +44,16 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GymApp(model: GymViewModel = viewModel()) {
+fun GymApp(
+    model: GymViewModel = viewModel(),
+    nav: NavHostController = rememberNavController(),
+    windowWidth: Dp = LocalConfiguration.current.screenWidthDp.dp
+) {
     val settings by model.settings.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
     val routines by model.routines.collectAsStateWithLifecycle(initialValue = emptyList())
     val workouts by model.workouts.collectAsStateWithLifecycle(initialValue = emptyList())
     val sets by model.sets.collectAsStateWithLifecycle(initialValue = emptyList())
-    val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val dark = when (settings.theme) {
@@ -66,57 +71,39 @@ fun GymApp(model: GymViewModel = viewModel()) {
         }
     }
     GymWorkoutTrackerTheme(darkTheme = dark) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("GYM TRACKER", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        if (route !in listOf("today", "history", "progress", "settings")) {
-                            TextButton(onClick = { nav.popBackStack() }) { Text("Back") }
-                        }
-                    }
-                )
+        GymNavigationScaffold(
+            windowWidth = windowWidth,
+            currentRoute = route,
+            onSelectTab = { tab ->
+                nav.navigate(tab.route) {
+                    popUpTo(nav.graph.startDestinationId) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
             },
-            bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    listOf("today" to "Workout", "history" to "History", "progress" to "Progress", "settings" to "Settings").forEach { (path, label) ->
-                        NavigationBarItem(
-                            selected = route == path,
-                            onClick = {
-                                nav.navigate(path) {
-                                    popUpTo(nav.graph.startDestinationId) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { NavGlyph(path) },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-            }
+            onBack = { nav.popBackStack() }
         ) { padding ->
-            NavHost(navController = nav, startDestination = "today", modifier = Modifier.padding(padding)) {
-                composable("today") {
+            NavHost(navController = nav, startDestination = GymTab.Workout.route, modifier = Modifier.padding(padding)) {
+                composable(GymTab.Workout.route) {
                     WorkoutHome(routines, workouts, sets,
-                        start = { name -> model.start(name) { nav.navigate("workout/$it") } },
-                        resume = { nav.navigate("workout/$it") },
-                        edit = { nav.navigate("routine/$it") })
+                        start = { name -> model.start(name) { nav.navigate(GymRoutes.workout(it)) } },
+                        resume = { nav.navigate(GymRoutes.workout(it)) },
+                        edit = { nav.navigate(GymRoutes.routine(it)) })
                 }
-                composable("routine/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { destination ->
-                    val id = destination.arguments!!.getLong("id")
+                composable(GymRoutes.ROUTINE, arguments = listOf(navArgument(GymRoutes.ID) { type = NavType.LongType })) { destination ->
+                    val id = destination.arguments!!.getLong(GymRoutes.ID)
                     val routine = routines.find { it.id == id }
                     RoutineEditor(id, routine, model) { nav.popBackStack() }
                 }
-                composable("workout/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { destination ->
-                    val id = destination.arguments!!.getLong("id")
+                composable(GymRoutes.WORKOUT, arguments = listOf(navArgument(GymRoutes.ID) { type = NavType.LongType })) { destination ->
+                    val id = destination.arguments!!.getLong(GymRoutes.ID)
                     val workout = workouts.find { it.id == id }
                     val suggestions = routines.find { it.name == workout?.name }?.exercises.orEmpty()
                     WorkoutScreen(workout, workouts, sets, suggestions, model) {
-                        nav.navigate("history") { popUpTo("today"); launchSingleTop = true }
+                        nav.navigate(GymTab.History.route) { popUpTo(GymTab.Workout.route); launchSingleTop = true }
                     }
                 }
-                composable("history") {
+                composable(GymTab.History.route) {
                     var deletingId by rememberSaveable { mutableStateOf<Long?>(null) }
                     var deleting by remember { mutableStateOf(false) }
                     val selectedWorkout = workouts.find { it.id == deletingId }
@@ -127,7 +114,7 @@ fun GymApp(model: GymViewModel = viewModel()) {
                         finished.forEach { workout ->
                             InfoCard(workout.name, formatDate(workout.startedAt)) {
                                 Text("${sets.count { it.workoutId == workout.id }} sets")
-                                TextButton(onClick = { nav.navigate("workout/${workout.id}") }) { Text("View workout") }
+                                TextButton(onClick = { nav.navigate(GymRoutes.workout(workout.id)) }) { Text("View workout") }
                                 TextButton(onClick = { deletingId = workout.id }) { Text("Delete workout") }
                             }
                         }
@@ -153,8 +140,8 @@ fun GymApp(model: GymViewModel = viewModel()) {
                     }
                     LaunchedEffect(error) { if (error != null) deleting = false }
                 }
-                composable("progress") { ProgressScreen(workouts, sets) { nav.navigate("photos") } }
-                composable("settings") {
+                composable(GymTab.Progress.route) { ProgressScreen(workouts, sets) { nav.navigate(GymRoutes.PHOTOS) } }
+                composable(GymTab.Settings.route) {
                     val reminders by model.reminderSettings.collectAsStateWithLifecycle()
                     val checkingReminder by model.reminderCheckActive.collectAsStateWithLifecycle()
                     SettingsScreen(
@@ -172,16 +159,16 @@ fun GymApp(model: GymViewModel = viewModel()) {
                         )
                     }
                 }
-                composable("photos") {
+                composable(GymRoutes.PHOTOS) {
                     val photos by model.photos.collectAsStateWithLifecycle(initialValue = emptyList())
                     ProgressPhotosScreen(
                         photos = photos,
                         error = error,
                         photoFile = model::photoFile,
                         onDeletePhoto = model::deletePhoto
-                    ) { nav.navigate("camera") }
+                    ) { nav.navigate(GymRoutes.CAMERA) }
                 }
-                composable("camera") {
+                composable(GymRoutes.CAMERA) {
                     PhotoCameraScreen(
                         error = error,
                         createCaptureFile = model::createCaptureFile,

@@ -28,16 +28,16 @@ private val exerciseLibrary = listOf(
 )
 
 @Composable
-fun NavGlyph(path: String) {
+internal fun NavGlyph(tab: GymTab) {
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
     Canvas(Modifier.size(24.dp)) {
         val w = size.width; val h = size.height
         fun line(x: Float, y: Float, xx: Float, yy: Float) = drawLine(tint, Offset(w*x,h*y), Offset(w*xx,h*yy), 2.dp.toPx(), StrokeCap.Round)
-        when(path) {
-            "today" -> { line(.15f,.5f,.85f,.5f); line(.2f,.25f,.2f,.75f); line(.35f,.15f,.35f,.85f); line(.65f,.15f,.65f,.85f); line(.8f,.25f,.8f,.75f) }
-            "history" -> { drawCircle(tint, w*.36f, style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())); line(.5f,.28f,.5f,.5f); line(.5f,.5f,.7f,.6f) }
-            "progress" -> { line(.2f,.8f,.2f,.5f); line(.5f,.8f,.5f,.35f); line(.8f,.8f,.8f,.15f) }
-            else -> { drawCircle(tint,w*.33f,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())); drawCircle(tint,w*.11f) }
+        when (tab) {
+            GymTab.Workout -> { line(.15f,.5f,.85f,.5f); line(.2f,.25f,.2f,.75f); line(.35f,.15f,.35f,.85f); line(.65f,.15f,.65f,.85f); line(.8f,.25f,.8f,.75f) }
+            GymTab.History -> { drawCircle(tint, w*.36f, style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())); line(.5f,.28f,.5f,.5f); line(.5f,.5f,.7f,.6f) }
+            GymTab.Progress -> { line(.2f,.8f,.2f,.5f); line(.5f,.8f,.5f,.35f); line(.8f,.8f,.8f,.15f) }
+            GymTab.Settings -> { drawCircle(tint,w*.33f,style=androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())); drawCircle(tint,w*.11f) }
         }
     }
 }
