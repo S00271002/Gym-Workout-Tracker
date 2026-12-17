@@ -11,12 +11,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
+
+private enum class TimerPhase { Idle, Armed, Countdown, TimedSet, Rest, Done }
 
 @Composable
 fun WorkoutTimer(model: GymViewModel, restTrigger: Int = 0) {
@@ -26,33 +26,36 @@ fun WorkoutTimer(model: GymViewModel, restTrigger: Int = 0) {
     val proximity = remember { manager.getDefaultSensor(Sensor.TYPE_PROXIMITY) }
     val handsFree by model.handsFree.collectAsStateWithLifecycle()
     val rest by model.restSeconds.collectAsStateWithLifecycle()
-    var phase by rememberSaveable { mutableStateOf("idle") }
+    var phase by rememberSaveable { mutableStateOf(TimerPhase.Idle) }
     var deadline by rememberSaveable { mutableLongStateOf(0) }
-    var seconds by rememberSaveable { mutableIntStateOf(0) }
+    var seconds by remember { mutableIntStateOf(0) }
     var setDuration by rememberSaveable { mutableIntStateOf(30) }
-    val owner = LocalLifecycleOwner.current
+
+    fun startTimer(nextPhase: TimerPhase, duration: Int) {
+        deadline = SystemClock.elapsedRealtime() + duration * 1000L
+        seconds = duration
+        phase = nextPhase
+    }
 
     var handledTrigger by rememberSaveable { mutableIntStateOf(restTrigger) }
     LaunchedEffect(restTrigger) {
         if (restTrigger != handledTrigger) {
             handledTrigger = restTrigger
-            deadline = SystemClock.elapsedRealtime() + rest * 1000L
-            seconds = rest
-            phase = "rest"
+            startTimer(TimerPhase.Rest, rest)
         }
     }
 
     // Absolute monotonic deadlines keep elapsed time correct across rotation/backgrounding.
     LaunchedEffect(phase, deadline) {
-        if (phase !in listOf("countdown", "set", "rest")) return@LaunchedEffect
+        if (deadline == 0L) return@LaunchedEffect
         while (true) {
             seconds = ceil((deadline - SystemClock.elapsedRealtime()) / 1000.0).toInt().coerceAtLeast(0)
             if (seconds == 0) {
-                if (phase == "countdown") {
-                    deadline = SystemClock.elapsedRealtime() + setDuration * 1000L
-                    phase = "set"
+                if (phase == TimerPhase.Countdown) {
+                    startTimer(TimerPhase.TimedSet, setDuration)
                 } else {
-                    phase = "done"
+                    deadline = 0L
+                    phase = TimerPhase.Done
                 }
                 break
             }
@@ -61,88 +64,73 @@ fun WorkoutTimer(model: GymViewModel, restTrigger: Int = 0) {
     }
 
     // Only listen while this screen is resumed and a gesture can perform an action.
-    DisposableEffect(owner, manager, handsFree, phase) {
-        val stillness = StillnessDetector()
-        val coverGesture = CoverGestureDetector()
-        val listener = object : SensorEventListener {
-            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    val activeSensor = if (handsFree) {
+        when (phase) {
+            TimerPhase.Armed -> accelerometer
+            TimerPhase.Rest -> proximity
+            else -> null
+        }
+    } else null
 
-            override fun onSensorChanged(event: SensorEvent) {
-                val now = SystemClock.elapsedRealtime()
-                if (phase == "armed" && event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
-                    if (stillness.update(event.values[0], event.values[1], event.values[2], now)) {
-                        deadline = now + 5000
-                        phase = "countdown"
+    if (activeSensor != null) {
+        LifecycleResumeEffect(activeSensor) {
+            val stillness = StillnessDetector()
+            val coverGesture = CoverGestureDetector()
+            val listener = object : SensorEventListener {
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+                override fun onSensorChanged(event: SensorEvent) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (phase == TimerPhase.Armed && event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
+                        if (stillness.update(event.values[0], event.values[1], event.values[2], now)) {
+                            startTimer(TimerPhase.Countdown, 5)
+                        }
+                    }
+                    if (phase == TimerPhase.Rest && event.sensor.type == Sensor.TYPE_PROXIMITY) {
+                        val near = event.values[0] < minOf(event.sensor.maximumRange, 5f)
+                        if (coverGesture.update(near, now)) {
+                            deadline = 0L
+                            seconds = 0
+                            phase = TimerPhase.Done
+                        }
                     }
                 }
-                if (phase == "rest" && event.sensor.type == Sensor.TYPE_PROXIMITY) {
-                    val near = event.values[0] < minOf(event.sensor.maximumRange, 5f)
-                    if (coverGesture.update(near, now)) {
-                        seconds = 0
-                        phase = "done"
-                    }
-                }
             }
-        }
-        fun stop() {
-            manager.unregisterListener(listener)
-            stillness.reset()
-            coverGesture.reset()
-        }
-        fun start() {
-            stop()
-            if (!handsFree) return
-            if (phase == "armed" && accelerometer != null) {
-                manager.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_UI)
-            }
-            if (phase == "rest" && proximity != null) {
-                manager.registerListener(listener, proximity, SensorManager.SENSOR_DELAY_NORMAL)
-            }
-        }
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) start()
-            if (event == Lifecycle.Event.ON_PAUSE) stop()
-        }
-        owner.lifecycle.addObserver(observer)
-        if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) start()
-        onDispose {
-            stop()
-            owner.lifecycle.removeObserver(observer)
+            manager.registerListener(listener, activeSensor, SensorManager.SENSOR_DELAY_UI)
+            onPauseOrDispose { manager.unregisterListener(listener) }
         }
     }
 
     InfoCard("Workout timer", when (phase) {
-        "armed" -> "Place the phone down and leave it still."
-        "countdown" -> "Get ready · $seconds s"
-        "set" -> "Timed set · $seconds s"
-        "rest" -> "Rest · $seconds s"
-        "done" -> "Timer finished"
-        else -> "Choose a timed set or start your rest."
+        TimerPhase.Armed -> "Place the phone down and leave it still."
+        TimerPhase.Countdown -> "Get ready · $seconds s"
+        TimerPhase.TimedSet -> "Timed set · $seconds s"
+        TimerPhase.Rest -> "Rest · $seconds s"
+        TimerPhase.Done -> "Timer finished"
+        TimerPhase.Idle -> "Choose a timed set or start your rest."
     }) {
-        if (phase in listOf("idle", "done")) {
+        if (phase == TimerPhase.Idle || phase == TimerPhase.Done) {
             Row(horizontalArrangement = Arrangement.SpaceBetween) {
                 listOf(30, 45, 60).forEach { duration ->
                     FilterChip(selected = setDuration == duration, onClick = { setDuration = duration }, label = { Text("$duration s") })
                 }
             }
-            Button(onClick = {
-                deadline = SystemClock.elapsedRealtime() + 5000
-                phase = "countdown"
-            }) { Text("Start timed set") }
+            Button(onClick = { startTimer(TimerPhase.Countdown, 5) }) { Text("Start timed set") }
             if (handsFree && accelerometer != null) {
-                OutlinedButton(onClick = { phase = "armed" }) { Text("Arm hands-free start") }
+                OutlinedButton(onClick = { phase = TimerPhase.Armed }) { Text("Arm hands-free start") }
             }
-            OutlinedButton(onClick = {
-                deadline = SystemClock.elapsedRealtime() + rest * 1000L
-                phase = "rest"
-            }) { Text("Start rest · $rest s") }
+            OutlinedButton(onClick = { startTimer(TimerPhase.Rest, rest) }) { Text("Start rest · $rest s") }
         } else {
-            TextButton(onClick = { phase = "idle"; seconds = 0 }) {
-                Text(if (phase == "rest") "End rest" else "Cancel timer")
+            TextButton(onClick = {
+                deadline = 0L
+                seconds = 0
+                phase = TimerPhase.Idle
+            }) {
+                Text(if (phase == TimerPhase.Rest) "End rest" else "Cancel timer")
             }
         }
         if (handsFree && accelerometer == null) Text("Accelerometer unavailable. Use Start timed set.")
         if (handsFree && proximity == null) Text("Proximity sensor unavailable. Use End rest.")
-        if (handsFree && phase == "rest" && proximity != null) Text("Cover and uncover the proximity sensor to end rest.")
+        if (handsFree && phase == TimerPhase.Rest && proximity != null) Text("Cover and uncover the proximity sensor to end rest.")
     }
 }

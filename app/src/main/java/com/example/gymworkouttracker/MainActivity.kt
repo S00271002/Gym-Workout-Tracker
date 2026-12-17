@@ -65,13 +65,13 @@ fun GymApp(model: GymViewModel = viewModel()) {
             }
         }
     }
-    GymWorkoutTrackerTheme(darkTheme = dark, dynamicColor = false) {
+    GymWorkoutTrackerTheme(darkTheme = dark) {
         Scaffold(
             topBar = {
                 TopAppBar(
                     title = { Text("GYM TRACKER", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
                     navigationIcon = {
-                        if (route !in listOf("today", "routines", "history", "progress", "settings")) {
+                        if (route !in listOf("today", "history", "progress", "settings")) {
                             TextButton(onClick = { nav.popBackStack() }) { Text("Back") }
                         }
                     }
@@ -103,18 +103,6 @@ fun GymApp(model: GymViewModel = viewModel()) {
                         resume = { nav.navigate("workout/$it") },
                         edit = { nav.navigate("routine/$it") })
                 }
-                composable("routines") {
-                    Screen {
-                        Text("Routines", style = MaterialTheme.typography.headlineMedium)
-                        Button(onClick = { nav.navigate("routine/0") }) { Text("Create routine") }
-                        if (routines.isEmpty()) Text("No routines yet. Add exercises, one per line.")
-                        routines.forEach { routine ->
-                            InfoCard(routine.name, routine.exercises) {
-                                TextButton(onClick = { nav.navigate("routine/${routine.id}") }) { Text("Edit routine") }
-                            }
-                        }
-                    }
-                }
                 composable("routine/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { destination ->
                     val id = destination.arguments!!.getLong("id")
                     val routine = routines.find { it.id == id }
@@ -124,7 +112,7 @@ fun GymApp(model: GymViewModel = viewModel()) {
                     val id = destination.arguments!!.getLong("id")
                     val workout = workouts.find { it.id == id }
                     val suggestions = routines.find { it.name == workout?.name }?.exercises.orEmpty()
-                    WorkoutScreen(workout, sets.filter { it.workoutId == id }, suggestions, model) {
+                    WorkoutScreen(workout, workouts, sets, suggestions, model) {
                         nav.navigate("history") { popUpTo("today"); launchSingleTop = true }
                     }
                 }

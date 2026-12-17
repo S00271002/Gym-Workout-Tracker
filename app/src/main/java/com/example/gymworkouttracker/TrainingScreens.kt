@@ -112,18 +112,25 @@ fun ExercisePicker(add: (String)->Unit) {
     }, dismissButton={TextButton(onClick={open=false}){Text("Cancel")}})
 }
 
+private enum class WorkoutAction { Finish, Discard, Rename }
+
 @Composable
-fun WorkoutScreen(workout: Workout?, sets: List<WorkoutSet>, suggestions: String, model: GymViewModel, finished: ()->Unit) {
+fun WorkoutScreen(
+    workout: Workout?,
+    workouts: List<Workout>,
+    allSets: List<WorkoutSet>,
+    suggestions: String,
+    model: GymViewModel,
+    finished: () -> Unit
+) {
     if(workout == null) { Screen { Text("Loading workout…") }; return }
-    val allSets by model.sets.collectAsStateWithLifecycle()
-    val workouts by model.workouts.collectAsStateWithLifecycle()
+    val sets = allSets.filter { it.workoutId == workout.id }
+    val setsByExercise = sets.groupBy { it.exercise }
     val error by model.error.collectAsStateWithLifecycle()
     var extra by rememberSaveable(workout.id) { mutableStateOf("") }
-    var finish by remember { mutableStateOf(false) }
-    var discard by remember { mutableStateOf(false) }
+    var action by rememberSaveable(workout.id) { mutableStateOf<WorkoutAction?>(null) }
     var busy by remember { mutableStateOf(false) }
     var restTrigger by rememberSaveable(workout.id) { mutableIntStateOf(0) }
-    var rename by remember { mutableStateOf(false) }
     var name by rememberSaveable(workout.id) { mutableStateOf(workout.name) }
     val active = workout.finishedAt == null
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -131,33 +138,94 @@ fun WorkoutScreen(workout: Workout?, sets: List<WorkoutSet>, suggestions: String
     LaunchedEffect(error) { if(error != null) busy=false }
     val minutes = ((workout.finishedAt ?: now)-workout.startedAt).coerceAtLeast(0)/60000
     val names = (suggestions.lines()+sets.map{it.exercise}+extra.lines()).filter{it.isNotBlank()}.distinct()
-    val previousWorkoutIds = workouts.filter{it.finishedAt != null && it.startedAt < workout.startedAt}.map{it.id}.toSet()
+    val pastWorkouts = workouts.filter {
+        it.finishedAt != null && it.startedAt < workout.startedAt
+    }
+    val setsByWorkout = allSets.groupBy { it.workoutId }
     Screen {
         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
             Text(if(active) "Log workout" else "Workout details",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-            if(active) Button(enabled=!busy && sets.isNotEmpty(),onClick={finish=true}){Text("Finish")}
+            if(active) Button(enabled=!busy && sets.isNotEmpty(),onClick = { action = WorkoutAction.Finish }){Text("Finish")}
         }
         Text(workout.name,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-        TextButton(onClick={name=workout.name; rename=true}){Text("Rename workout")}
+        TextButton(onClick = { name = workout.name; action = WorkoutAction.Rename }){Text("Rename workout")}
         StatsRow(listOf("Duration" to "$minutes min", "Volume" to "${number(sets.sumOf{it.weight*it.reps})} kg", "Sets" to sets.size.toString()))
         if(active) WorkoutTimer(model, restTrigger)
         if(names.isEmpty()) InfoCard("Your workout starts here", "Add an exercise, enter your weight and reps, then tap the checkmark to log a set.") {}
         names.forEach { exercise ->
-            val exerciseSets=sets.filter{it.exercise==exercise}
-            val previousId=workouts.firstOrNull{it.id in previousWorkoutIds && allSets.any{s -> s.workoutId==it.id && s.exercise==exercise}}?.id
-            val previous=allSets.filter{it.workoutId==previousId && it.exercise==exercise}
-            ExerciseLog(workout.id, exercise, exerciseSets, previous, active, model) { restTrigger++ }
+            val previousSets = pastWorkouts.firstNotNullOfOrNull { past ->
+                setsByWorkout[past.id].orEmpty()
+                    .filter { it.exercise == exercise }
+                    .takeIf { it.isNotEmpty() }
+            }.orEmpty()
+            key(exercise) {
+                ExerciseLog(
+                    workout.id, exercise, setsByExercise[exercise].orEmpty(),
+                    previousSets, active, model
+                ) { restTrigger++ }
+            }
         }
         if(active) {
             ExercisePicker { extra=(extra.lines()+it).joinToString("\n") }
-            TextButton(enabled=!busy,onClick={discard=true}){Text("Discard workout",color=MaterialTheme.colorScheme.error)}
+            TextButton(enabled=!busy,onClick = { action = WorkoutAction.Discard }){Text("Discard workout",color=MaterialTheme.colorScheme.error)}
         } else {
             Text(SimpleDateFormat("EEE d MMM yyyy · HH:mm",Locale.getDefault()).format(Date(workout.startedAt)),color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    if(finish) AlertDialog(onDismissRequest={if(!busy)finish=false}, title={Text("Finish workout?")},text={Text("Save ${sets.size} sets to your workout history?")}, confirmButton={TextButton(enabled=!busy,onClick={busy=true; model.finish(workout.id){finish=false; finished()}}){Text("Save workout")}},dismissButton={TextButton(enabled=!busy,onClick={finish=false}){Text("Cancel")}})
-    if(discard) AlertDialog(onDismissRequest={if(!busy)discard=false},title={Text("Discard workout?")},text={Text("This removes this workout and its logged sets.")},confirmButton={TextButton(enabled=!busy,onClick={busy=true; model.deleteWorkout(workout){discard=false; finished()}}){Text("Discard")}},dismissButton={TextButton(enabled=!busy,onClick={discard=false}){Text("Keep training")}})
-    if(rename) AlertDialog(onDismissRequest={if(!busy)rename=false},title={Text("Rename workout")},text={OutlinedTextField(name,{name=it},label={Text("Workout name")})},confirmButton={TextButton(enabled=name.isNotBlank() && !busy,onClick={busy=true;model.renameWorkout(workout.id,name){rename=false;busy=false}}){Text("Save")}},dismissButton={TextButton(enabled=!busy,onClick={rename=false}){Text("Cancel")}})
+    when (action) {
+        WorkoutAction.Finish, WorkoutAction.Discard -> {
+            val discarding = action == WorkoutAction.Discard
+            ConfirmWorkoutAction(discarding, sets.size, busy, cancel = { action = null }) {
+                busy = true
+                if (discarding) model.deleteWorkout(workout, finished)
+                else model.finish(workout.id, finished)
+            }
+        }
+        WorkoutAction.Rename -> AlertDialog(
+            onDismissRequest = { if (!busy) action = null },
+            title = { Text("Rename workout") },
+            text = { OutlinedTextField(name, { name = it }, label = { Text("Workout name") }) },
+            confirmButton = {
+                TextButton(enabled = name.isNotBlank() && !busy, onClick = {
+                    busy = true
+                    model.renameWorkout(workout.id, name) {
+                        action = null
+                        busy = false
+                    }
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(enabled = !busy, onClick = { action = null }) { Text("Cancel") }
+            }
+        )
+        null -> Unit
+    }
+}
+
+@Composable
+private fun ConfirmWorkoutAction(
+    discard: Boolean,
+    setCount: Int,
+    busy: Boolean,
+    cancel: () -> Unit,
+    confirm: () -> Unit
+) {
+    val title = if (discard) "Discard workout?" else "Finish workout?"
+    val message = if (discard) "This removes this workout and its logged sets."
+        else "Save $setCount sets to your workout history?"
+    AlertDialog(
+        onDismissRequest = { if (!busy) cancel() },
+        title = { Text(title) },
+        text = { Text(message) },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = confirm) {
+                Text(if (discard) "Discard" else "Save workout")
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = cancel) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable
@@ -195,11 +263,18 @@ private fun ExerciseLog(workoutId: Long, exercise: String, sets: List<WorkoutSet
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
                     OutlinedTextField(weight,{weight=it},label={Text("kg")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.weight(1f))
                     OutlinedTextField(reps,{reps=it},label={Text("Reps")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.weight(1f))
-                    val kg=weight.toDoubleOrNull();val count=reps.toIntOrNull()
+                    val kg = weight.toDoubleOrNull()
+                    val count = reps.toIntOrNull()
                     Button(enabled=!busy && kg!=null && kg.isFinite() && kg>=0 && count!=null && count>0,onClick={
-                        busy=true
-                        val isNew=editing==0L
-                        model.saveSet(WorkoutSet(editing,workoutId,exercise,kg!!,count!!)){editing=0;busy=false;if(isNew)logged()}
+                        if (kg != null && count != null) {
+                            busy = true
+                            val isNew = editing == 0L
+                            model.saveSet(WorkoutSet(editing, workoutId, exercise, kg, count)) {
+                                editing = 0
+                                busy = false
+                                if (isNew) logged()
+                            }
+                        }
                     },contentPadding=PaddingValues(12.dp),modifier=Modifier.height(52.dp)) { Text(if(editing==0L) "✓" else "Save") }
                 }
                 Text(if(editing==0L) "Tap ✓ to log a completed set and start rest." else "Editing a logged set",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
