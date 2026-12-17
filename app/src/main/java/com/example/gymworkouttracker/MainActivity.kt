@@ -45,9 +45,9 @@ class MainActivity : ComponentActivity() {
 fun GymApp(model: GymViewModel = viewModel()) {
     val theme by model.theme.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
-    val routines by model.routines.collectAsStateWithLifecycle()
-    val workouts by model.workouts.collectAsStateWithLifecycle()
-    val sets by model.sets.collectAsStateWithLifecycle()
+    val routines by model.routines.collectAsStateWithLifecycle(initialValue = emptyList())
+    val workouts by model.workouts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val sets by model.sets.collectAsStateWithLifecycle(initialValue = emptyList())
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route

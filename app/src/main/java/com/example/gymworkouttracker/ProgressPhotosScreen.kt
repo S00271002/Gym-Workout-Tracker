@@ -26,7 +26,7 @@ import java.util.Locale
 
 @Composable
 fun ProgressPhotosScreen(model: GymViewModel, openCamera: () -> Unit) {
-    val photos by model.photos.collectAsStateWithLifecycle()
+    val photos by model.photos.collectAsStateWithLifecycle(initialValue = emptyList())
     val error by model.error.collectAsStateWithLifecycle()
     var deletingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf(false) }

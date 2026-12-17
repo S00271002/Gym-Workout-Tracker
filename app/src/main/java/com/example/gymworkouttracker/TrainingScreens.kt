@@ -230,15 +230,21 @@ private fun ConfirmWorkoutAction(
 
 @Composable
 private fun ExerciseLog(workoutId: Long, exercise: String, sets: List<WorkoutSet>, previous: List<WorkoutSet>, active: Boolean, model: GymViewModel, logged: ()->Unit) {
-    var weight by rememberSaveable(workoutId, exercise) { mutableStateOf("") }
-    var reps by rememberSaveable(workoutId, exercise) { mutableStateOf("") }
+    var weightInput by rememberSaveable(workoutId, exercise) { mutableStateOf<String?>(null) }
+    var repsInput by rememberSaveable(workoutId, exercise) { mutableStateOf<String?>(null) }
     var editing by rememberSaveable(workoutId,exercise) { mutableLongStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<WorkoutSet?>(null) }
     val error by model.error.collectAsStateWithLifecycle()
     LaunchedEffect(error){if(error!=null)busy=false}
     val last=previous.getOrNull(sets.size) ?: previous.lastOrNull()
-    LaunchedEffect(last?.id) { if(weight.isEmpty() && reps.isEmpty() && last!=null) {weight=number(last.weight);reps=last.reps.toString()} }
+    val weight = weightInput ?: last?.let { number(it.weight) }.orEmpty()
+    val reps = repsInput ?: last?.reps?.toString().orEmpty()
+    val kg = weight.toDoubleOrNull()
+    val count = reps.toIntOrNull()
+    val setToSave = if (kg != null && kg.isFinite() && kg >= 0 && count != null && count > 0) {
+        WorkoutSet(editing, workoutId, exercise, kg, count)
+    } else null
     OutlinedCard(Modifier.fillMaxWidth(),colors=CardDefaults.outlinedCardColors(containerColor=MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text(exercise,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
@@ -253,7 +259,7 @@ private fun ExerciseLog(workoutId: Long, exercise: String, sets: List<WorkoutSet
                     Text("${index+1}",Modifier.weight(.5f),fontWeight=FontWeight.Bold)
                     Text(previous.getOrNull(index)?.let{"${number(it.weight)} × ${it.reps}"} ?: "—",Modifier.weight(1.3f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("${number(set.weight)} × ${set.reps}",Modifier.weight(1.3f),fontWeight=FontWeight.Medium)
-                    if(active) TextButton(onClick={editing=set.id;weight=number(set.weight);reps=set.reps.toString()},contentPadding=PaddingValues(0.dp),modifier=Modifier.weight(.9f)){Text("Edit")}
+                    if(active) TextButton(onClick={editing=set.id;weightInput=number(set.weight);repsInput=set.reps.toString()},contentPadding=PaddingValues(0.dp),modifier=Modifier.weight(.9f)){Text("Edit")}
                     else Text("✓",Modifier.weight(.9f),color=Color(0xFF218552))
                 }
                 if(editing==set.id) TextButton(onClick={deleting=set}){Text("Delete set",color=MaterialTheme.colorScheme.error)}
@@ -261,24 +267,28 @@ private fun ExerciseLog(workoutId: Long, exercise: String, sets: List<WorkoutSet
             if(active) {
                 if(last!=null) Text("Previous: ${number(last.weight)} kg × ${last.reps} reps",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    OutlinedTextField(weight,{weight=it},label={Text("kg")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.weight(1f))
-                    OutlinedTextField(reps,{reps=it},label={Text("Reps")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.weight(1f))
-                    val kg = weight.toDoubleOrNull()
-                    val count = reps.toIntOrNull()
-                    Button(enabled=!busy && kg!=null && kg.isFinite() && kg>=0 && count!=null && count>0,onClick={
-                        if (kg != null && count != null) {
-                            busy = true
-                            val isNew = editing == 0L
-                            model.saveSet(WorkoutSet(editing, workoutId, exercise, kg, count)) {
-                                editing = 0
-                                busy = false
-                                if (isNew) logged()
+                    OutlinedTextField(weight,{weightInput=it},label={Text("kg")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.weight(1f))
+                    OutlinedTextField(reps,{repsInput=it},label={Text("Reps")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.weight(1f))
+                    Button(
+                        enabled = !busy && setToSave != null,
+                        contentPadding = PaddingValues(12.dp),
+                        modifier = Modifier.height(52.dp),
+                        onClick = {
+                            if (setToSave != null) {
+                                busy = true
+                                model.saveSet(setToSave) {
+                                    weightInput = weight
+                                    repsInput = reps
+                                    editing = 0
+                                    busy = false
+                                    if (setToSave.id == 0L) logged()
+                                }
                             }
                         }
-                    },contentPadding=PaddingValues(12.dp),modifier=Modifier.height(52.dp)) { Text(if(editing==0L) "✓" else "Save") }
+                    ) { Text(if (editing == 0L) "✓" else "Save") }
                 }
                 Text(if(editing==0L) "Tap ✓ to log a completed set and start rest." else "Editing a logged set",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                if(editing!=0L) TextButton(onClick={editing=0;weight="";reps=""}){Text("Cancel edit")}
+                if(editing!=0L) TextButton(onClick={editing=0;weightInput=null;repsInput=null}){Text("Cancel edit")}
             }
         }
     }
