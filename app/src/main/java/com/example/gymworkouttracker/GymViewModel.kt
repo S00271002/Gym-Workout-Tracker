@@ -7,32 +7,51 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
+
+data class SettingsUiState(
+    val theme: String = "System",
+    val restSeconds: Int = 90,
+    val handsFree: Boolean = false
+)
 
 class GymViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = GymDatabase.get(application).workouts()
     val photoStorage = PhotoStorage(application, dao)
     private val preferences = application.getSharedPreferences("settings", 0)
     val reminderScheduler = ReminderScheduler(application)
-    val reminderSettings = MutableStateFlow(reminderScheduler.settings())
+    private val _reminderSettings = MutableStateFlow(reminderScheduler.settings())
+    val reminderSettings = _reminderSettings.asStateFlow()
     val reminderCheckActive = reminderScheduler.workManager
         .getWorkInfosForUniqueWorkFlow(ReminderScheduler.CHECK_NAME)
         .map { work -> work.any { !it.state.isFinished } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
     private val reminderListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key?.startsWith("reminder_") == true) reminderSettings.value = reminderScheduler.settings()
+        if (key?.startsWith("reminder_") == true) _reminderSettings.value = reminderScheduler.settings()
     }
     val routines = dao.routines()
     val workouts = dao.workouts()
     val sets = dao.sets()
     val photos = dao.progressPhotos()
-    val error = MutableStateFlow<String?>(null)
-    val theme = MutableStateFlow(preferences.getString("theme", "System") ?: "System")
-    val restSeconds = MutableStateFlow(preferences.getInt("rest", 90))
-    val handsFree = MutableStateFlow(preferences.getBoolean("handsFree", false))
+    private val _error = MutableStateFlow<String?>(null)
+    val error = _error.asStateFlow()
+    private val _settings = MutableStateFlow(
+        SettingsUiState(
+            theme = preferences.getString("theme", "System") ?: "System",
+            restSeconds = preferences.getInt("rest", 90),
+            handsFree = preferences.getBoolean("handsFree", false)
+        )
+    )
+    val settings = _settings.asStateFlow()
+
+    fun dismissError() {
+        _error.value = null
+    }
 
     init {
         preferences.registerOnSharedPreferenceChangeListener(reminderListener)
@@ -52,7 +71,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                error.value = "Could not save your change. Please try again."
+                _error.value = "Could not save your change. Please try again."
                 return@launch
             }
             done()
@@ -94,14 +113,14 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     fun changeTheme(value: String) {
         preferences.edit().putString("theme", value).apply()
-        theme.value = value
+        _settings.update { it.copy(theme = value) }
     }
     fun changeRest(value: Int) {
         preferences.edit().putInt("rest", value).apply()
-        restSeconds.value = value
+        _settings.update { it.copy(restSeconds = value) }
     }
     fun changeHandsFree(value: Boolean) {
         preferences.edit().putBoolean("handsFree", value).apply()
-        handsFree.value = value
+        _settings.update { it.copy(handsFree = value) }
     }
 }

@@ -24,8 +24,9 @@ fun WorkoutTimer(model: GymViewModel, restTrigger: Int = 0) {
     val manager = remember { context.getSystemService(Context.SENSOR_SERVICE) as SensorManager }
     val accelerometer = remember { manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) }
     val proximity = remember { manager.getDefaultSensor(Sensor.TYPE_PROXIMITY) }
-    val handsFree by model.handsFree.collectAsStateWithLifecycle()
-    val rest by model.restSeconds.collectAsStateWithLifecycle()
+    val settings by model.settings.collectAsStateWithLifecycle()
+    val handsFree = settings.handsFree
+    val rest = settings.restSeconds
     var phase by rememberSaveable { mutableStateOf(TimerPhase.Idle) }
     var deadline by rememberSaveable { mutableLongStateOf(0) }
     var seconds by remember { mutableIntStateOf(0) }

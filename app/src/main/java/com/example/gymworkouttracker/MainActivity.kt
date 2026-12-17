@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GymApp(model: GymViewModel = viewModel()) {
-    val theme by model.theme.collectAsStateWithLifecycle()
+    val settings by model.settings.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
     val routines by model.routines.collectAsStateWithLifecycle(initialValue = emptyList())
     val workouts by model.workouts.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -51,7 +51,7 @@ fun GymApp(model: GymViewModel = viewModel()) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val dark = when (theme) {
+    val dark = when (settings.theme) {
         "Dark" -> true
         "Light" -> false
         else -> isSystemInDarkTheme()
@@ -154,17 +154,34 @@ fun GymApp(model: GymViewModel = viewModel()) {
                     LaunchedEffect(error) { if (error != null) deleting = false }
                 }
                 composable("progress") { ProgressScreen(workouts, sets) { nav.navigate("photos") } }
-                composable("settings") { SettingsScreen(model) }
+                composable("settings") {
+                    val reminders by model.reminderSettings.collectAsStateWithLifecycle()
+                    val checkingReminder by model.reminderCheckActive.collectAsStateWithLifecycle()
+                    SettingsScreen(
+                        settings = settings,
+                        onThemeChange = model::changeTheme,
+                        onRestChange = model::changeRest,
+                        onHandsFreeChange = model::changeHandsFree
+                    ) {
+                        ReminderSettingsCard(
+                            settings = reminders,
+                            checking = checkingReminder,
+                            error = error,
+                            onConfigure = model::configureReminders,
+                            onCheckNow = model::checkReminderNow
+                        )
+                    }
+                }
                 composable("photos") { ProgressPhotosScreen(model) { nav.navigate("camera") } }
                 composable("camera") { PhotoCameraScreen(model) { nav.popBackStack() } }
             }
         }
         if (error != null) {
             AlertDialog(
-                onDismissRequest = { model.error.value = null },
+                onDismissRequest = model::dismissError,
                 title = { Text("Change could not be saved") },
                 text = { Text(error!!) },
-                confirmButton = { TextButton(onClick = { model.error.value = null }) { Text("OK") } }
+                confirmButton = { TextButton(onClick = model::dismissError) { Text("OK") } }
             )
         }
     }
@@ -219,34 +236,37 @@ fun RoutineEditor(id: Long, routine: Routine?, model: GymViewModel, close: () ->
 }
 
 @Composable
-fun SettingsScreen(model: GymViewModel) {
-    val theme by model.theme.collectAsStateWithLifecycle()
-    val rest by model.restSeconds.collectAsStateWithLifecycle()
-    val handsFree by model.handsFree.collectAsStateWithLifecycle()
+fun SettingsScreen(
+    settings: SettingsUiState,
+    onThemeChange: (String) -> Unit,
+    onRestChange: (Int) -> Unit,
+    onHandsFreeChange: (Boolean) -> Unit,
+    reminders: @Composable () -> Unit
+) {
     Screen {
         Text("Make it yours", style = MaterialTheme.typography.headlineMedium)
         Text("Appearance", style = MaterialTheme.typography.titleLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("System", "Light", "Dark").forEach { value ->
-                FilterChip(selected = theme == value, onClick = { model.changeTheme(value) }, label = { Text(value) })
+                FilterChip(selected = settings.theme == value, onClick = { onThemeChange(value) }, label = { Text(value) })
             }
         }
         Text("Rest duration", style = MaterialTheme.typography.titleLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(60, 90, 120).forEach { seconds ->
-                FilterChip(selected = rest == seconds, onClick = { model.changeRest(seconds) }, label = { Text("$seconds s") })
+                FilterChip(selected = settings.restSeconds == seconds, onClick = { onRestChange(seconds) }, label = { Text("$seconds s") })
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Hands-free timers", modifier = Modifier.weight(1f))
             Switch(
-                checked = handsFree,
-                onCheckedChange = model::changeHandsFree,
+                checked = settings.handsFree,
+                onCheckedChange = onHandsFreeChange,
                 modifier = Modifier.semantics { contentDescription = "Hands-free timers" }
             )
         }
         Text("Arm a timed set, then place the phone down. Once it is still, a five-second countdown starts. During rest, cover and uncover the proximity sensor to end the timer.")
-        ReminderSettingsCard(model)
+        reminders()
         Text("Your routines and workouts are stored on this device.")
     }
 }

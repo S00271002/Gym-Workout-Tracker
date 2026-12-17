@@ -67,7 +67,12 @@ class SettingsInteractionTest {
             val beforeCheck = preferences.getLong("reminder_checked_at", 0)
             compose.onNodeWithText("Check reminder now").performScrollTo().performClick()
             compose.waitUntil(20_000) { preferences.getLong("reminder_checked_at", 0) > beforeCheck }
-            compose.onNodeWithText("Training reminders are off.", useUnmergedTree = true)
+            val reminderStatus = hasText("Training reminders are off.")
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(reminderStatus, useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNode(reminderStatus, useUnmergedTree = true)
                 .performScrollTo().assertIsDisplayed()
         } finally {
             compose.activityRule.scenario.onActivity { it.requestedOrientation = originalOrientation }

@@ -21,19 +21,21 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReminderSettingsCard(model: GymViewModel) {
+fun ReminderSettingsCard(
+    settings: ReminderSettings,
+    checking: Boolean,
+    error: String?,
+    onConfigure: (Boolean, Int, Int, () -> Unit) -> Unit,
+    onCheckNow: () -> Unit
+) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val settings by model.reminderSettings.collectAsStateWithLifecycle()
-    val checking by model.reminderCheckActive.collectAsStateWithLifecycle()
-    val error by model.error.collectAsStateWithLifecycle()
     var saving by remember { mutableStateOf(false) }
     var editingTime by rememberSaveable { mutableStateOf(false) }
     var notificationsAllowed by remember { mutableStateOf(false) }
@@ -69,7 +71,7 @@ fun ReminderSettingsCard(model: GymViewModel) {
                 modifier = Modifier.semantics { contentDescription = "Daily training reminder" },
                 onCheckedChange = { enabled ->
                     saving = true
-                    model.configureReminders(enabled, settings.hour, settings.minute) {
+                    onConfigure(enabled, settings.hour, settings.minute) {
                         saving = false
                         if (enabled && !hasPermission()) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
@@ -89,7 +91,7 @@ fun ReminderSettingsCard(model: GymViewModel) {
             }) { Text("Enable notifications") }
         }
         Text("Checks run about every 15 minutes after your chosen time, when the battery is not low. A completed workout skips today's reminder.")
-        OutlinedButton(enabled = !saving && !checking, onClick = { model.checkReminderNow() }) {
+        OutlinedButton(enabled = !saving && !checking, onClick = onCheckNow) {
             Text(if (checking) "Reminder check queued or running…" else "Check reminder now")
         }
         Text(settings.status)
@@ -108,7 +110,7 @@ fun ReminderSettingsCard(model: GymViewModel) {
             confirmButton = {
                 TextButton(enabled = !saving, onClick = {
                     saving = true
-                    model.configureReminders(settings.enabled, picker.hour, picker.minute) {
+                    onConfigure(settings.enabled, picker.hour, picker.minute) {
                         saving = false
                         editingTime = false
                     }
