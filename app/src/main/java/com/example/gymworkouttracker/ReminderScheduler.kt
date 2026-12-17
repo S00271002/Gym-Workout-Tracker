@@ -45,30 +45,25 @@ class ReminderScheduler(context: Context) {
                 .putInt("reminder_hour", hour).putInt("reminder_minute", minute).commit()) {
                 "Could not save reminder settings"
             }
-            if (enabled) {
-                workManager.enqueueUniquePeriodicWork(
-                    PERIODIC_NAME, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, periodicRequest()
-                ).result.get(15, TimeUnit.SECONDS)
-            } else {
-                workManager.cancelUniqueWork(PERIODIC_NAME).result.get(15, TimeUnit.SECONDS)
-                workManager.cancelUniqueWork(CHECK_NAME).result.get(15, TimeUnit.SECONDS)
-                NotificationManagerCompat.from(context).cancel(TrainingReminderWorker.NOTIFICATION_ID)
-            }
+            updateSchedule(enabled, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE)
         }
     }
 
-    // Reconcile saved intent on launch without restarting an existing periodic schedule.
+    // On startup, keep the current schedule if WorkManager already has one.
     suspend fun ensureScheduled() = withContext(Dispatchers.IO) {
         ReminderSynchronization.mutex.withLock {
-            if (settings().enabled) {
-                workManager.enqueueUniquePeriodicWork(
-                    PERIODIC_NAME, ExistingPeriodicWorkPolicy.KEEP, periodicRequest()
-                ).result.get(15, TimeUnit.SECONDS)
-            } else {
-                workManager.cancelUniqueWork(PERIODIC_NAME).result.get(15, TimeUnit.SECONDS)
-                workManager.cancelUniqueWork(CHECK_NAME).result.get(15, TimeUnit.SECONDS)
-                NotificationManagerCompat.from(context).cancel(TrainingReminderWorker.NOTIFICATION_ID)
-            }
+            updateSchedule(settings().enabled, ExistingPeriodicWorkPolicy.KEEP)
+        }
+    }
+
+    private fun updateSchedule(enabled: Boolean, policy: ExistingPeriodicWorkPolicy) {
+        if (enabled) {
+            workManager.enqueueUniquePeriodicWork(PERIODIC_NAME, policy, periodicRequest())
+                .result.get(15, TimeUnit.SECONDS)
+        } else {
+            workManager.cancelUniqueWork(PERIODIC_NAME).result.get(15, TimeUnit.SECONDS)
+            workManager.cancelUniqueWork(CHECK_NAME).result.get(15, TimeUnit.SECONDS)
+            NotificationManagerCompat.from(context).cancel(TrainingReminderWorker.NOTIFICATION_ID)
         }
     }
 
