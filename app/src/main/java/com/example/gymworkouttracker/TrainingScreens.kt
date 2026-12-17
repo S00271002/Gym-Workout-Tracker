@@ -298,36 +298,54 @@ private fun ExerciseLog(workoutId: Long, exercise: String, sets: List<WorkoutSet
 private fun number(value: Double) = if(value%1.0==0.0) value.toLong().toString() else value.toString()
 
 @Composable
-fun ProgressScreen(workouts: List<Workout>, sets: List<WorkoutSet>, photos: ()->Unit) {
-    val completed=workouts.filter{it.finishedAt!=null}
-    val completedIds=completed.map{it.id}.toSet()
-    val logged=sets.filter{it.workoutId in completedIds}
+fun ProgressScreen(workouts: List<Workout>, sets: List<WorkoutSet>, photos: () -> Unit) {
+    val progress = remember(workouts, sets) { calculateProgress(workouts, sets) }
+
     Screen {
-        Text("Progress",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.Bold)
-        Text("See your hard work add up.",color=MaterialTheme.colorScheme.onSurfaceVariant)
-        StatsRow(listOf("Workouts" to completed.size.toString(),"Total sets" to logged.size.toString()))
-        InfoCard("Training volume", "${number(logged.sumOf{it.weight*it.reps})} kg lifted across completed workouts") {
-            Text("Last 7 workouts",style=MaterialTheme.typography.labelLarge)
-            val recent=completed.take(7).reversed()
-            val volumes=recent.map{w -> logged.filter{it.workoutId==w.id}.sumOf{it.weight*it.reps}}
-            val max=volumes.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
-            val blue=MaterialTheme.colorScheme.primary
-            if(recent.isEmpty()) Text("Finish your first workout to start your chart.")
-            else Canvas(Modifier.fillMaxWidth().height(130.dp)) {
-                volumes.forEachIndexed{i,v ->
-                    val x=size.width*(i+.5f)/volumes.size
-                    drawLine(blue,Offset(x,size.height),Offset(x,size.height-(v/max*size.height*.9).toFloat().coerceAtLeast(3f)),(size.width/volumes.size*.45f),StrokeCap.Round)
-                }
+        Text("Progress", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        Text("See your hard work add up.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        StatsRow(listOf(
+            "Workouts" to progress.workoutCount.toString(),
+            "Total sets" to progress.setCount.toString()
+        ))
+        InfoCard("Training volume", "${number(progress.totalVolume)} kg lifted across completed workouts") {
+            Text("Last 7 workouts", style = MaterialTheme.typography.labelLarge)
+            TrainingVolumeChart(progress.recentVolumes)
+        }
+        OutlinedButton(onClick = photos, modifier = Modifier.fillMaxWidth()) { Text("Progress photos") }
+        Text("Exercise records", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (progress.exerciseRecords.isEmpty()) {
+            Text("Your best lifts will appear here after you finish a workout.")
+        }
+        progress.exerciseRecords.forEach { record ->
+            InfoCard(record.bestSet.exercise, "Best weight: ${number(record.bestSet.weight)} kg × ${record.bestSet.reps}") {
+                Text("${record.setCount} completed sets · ${number(record.totalVolume)} kg total volume")
             }
         }
-        OutlinedButton(onClick=photos,modifier=Modifier.fillMaxWidth()){Text("Progress photos")}
-        Text("Exercise records",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
-        if(logged.isEmpty()) Text("Your best lifts will appear here after you finish a workout.")
-        logged.groupBy{it.exercise}.toSortedMap().forEach{(name,history) ->
-            val best=history.maxBy{it.weight}
-            InfoCard(name,"Best weight: ${number(best.weight)} kg × ${best.reps}") {
-                Text("${history.size} completed sets · ${number(history.sumOf{it.weight*it.reps})} kg total volume")
-            }
+    }
+}
+
+@Composable
+private fun TrainingVolumeChart(volumes: List<Double>) {
+    if (volumes.isEmpty()) {
+        Text("Finish your first workout to start your chart.")
+        return
+    }
+
+    val scale = volumes.max().coerceAtLeast(1.0)
+    val color = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.fillMaxWidth().height(130.dp)) {
+        val slotWidth = size.width / volumes.size
+        volumes.forEachIndexed { index, volume ->
+            val x = slotWidth * (index + 0.5f)
+            val barHeight = (volume / scale * size.height * 0.9).toFloat().coerceAtLeast(3f)
+            drawLine(
+                color = color,
+                start = Offset(x, size.height),
+                end = Offset(x, size.height - barHeight),
+                strokeWidth = slotWidth * 0.45f,
+                cap = StrokeCap.Round
+            )
         }
     }
 }
