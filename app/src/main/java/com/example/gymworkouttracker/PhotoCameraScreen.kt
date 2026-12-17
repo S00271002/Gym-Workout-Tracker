@@ -25,13 +25,17 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.io.File
 
 @Composable
-fun PhotoCameraScreen(model: GymViewModel, close: () -> Unit) {
+fun PhotoCameraScreen(
+    error: String?,
+    createCaptureFile: () -> File,
+    onSavePhoto: (File, String, () -> Unit) -> Unit,
+    close: () -> Unit
+) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val error by model.error.collectAsStateWithLifecycle()
     val latestClose by rememberUpdatedState(close)
     var permission by remember { mutableStateOf(false) }
     var caption by rememberSaveable { mutableStateOf("") }
@@ -121,7 +125,7 @@ fun PhotoCameraScreen(model: GymViewModel, close: () -> Unit) {
                 busy = true
                 cameraError = null
                 try {
-                    val file = model.photoStorage.createCaptureFile()
+                    val file = createCaptureFile()
                     val savedCaption = caption
                     capture.targetRotation = previewView.display?.rotation ?: android.view.Surface.ROTATION_0
                     capture.takePicture(
@@ -129,7 +133,7 @@ fun PhotoCameraScreen(model: GymViewModel, close: () -> Unit) {
                         ContextCompat.getMainExecutor(context),
                         object : ImageCapture.OnImageSavedCallback {
                             override fun onImageSaved(result: ImageCapture.OutputFileResults) {
-                                model.savePhoto(file, savedCaption) {
+                                onSavePhoto(file, savedCaption) {
                                     busy = false
                                     if (attached) latestClose()
                                 }

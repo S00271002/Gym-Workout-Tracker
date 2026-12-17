@@ -172,8 +172,22 @@ fun GymApp(model: GymViewModel = viewModel()) {
                         )
                     }
                 }
-                composable("photos") { ProgressPhotosScreen(model) { nav.navigate("camera") } }
-                composable("camera") { PhotoCameraScreen(model) { nav.popBackStack() } }
+                composable("photos") {
+                    val photos by model.photos.collectAsStateWithLifecycle(initialValue = emptyList())
+                    ProgressPhotosScreen(
+                        photos = photos,
+                        error = error,
+                        photoFile = model::photoFile,
+                        onDeletePhoto = model::deletePhoto
+                    ) { nav.navigate("camera") }
+                }
+                composable("camera") {
+                    PhotoCameraScreen(
+                        error = error,
+                        createCaptureFile = model::createCaptureFile,
+                        onSavePhoto = model::savePhoto
+                    ) { nav.popBackStack() }
+                }
             }
         }
         if (error != null) {

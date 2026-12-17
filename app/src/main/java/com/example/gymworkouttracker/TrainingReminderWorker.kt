@@ -56,10 +56,10 @@ class TrainingReminderWorker(context: Context, parameters: WorkerParameters) : C
         if (!reminderIsDue(now.toLocalDateTime(), time, preferences.getString("reminder_sent_date", "").orEmpty())) {
             return complete("No reminder due; it is early or today's reminder was already sent.")
         }
-        val dao = GymDatabase.get(applicationContext).workouts()
+        val repository = WorkoutRepository(applicationContext)
         val start = now.toLocalDate().atStartOfDay(now.zone).toInstant().toEpochMilli()
         val end = now.toLocalDate().plusDays(1).atStartOfDay(now.zone).toInstant().toEpochMilli()
-        if (dao.hasCompletedWorkoutBetween(start, end)) return complete("Workout already completed today.")
+        if (repository.hasCompletedWorkoutBetween(start, end)) return complete("Workout already completed today.")
 
         val notificationManager = NotificationManagerCompat.from(applicationContext)
         val allowed = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
@@ -73,7 +73,7 @@ class TrainingReminderWorker(context: Context, parameters: WorkerParameters) : C
         if (manager.getNotificationChannel(CHANNEL_ID).importance == NotificationManager.IMPORTANCE_NONE) {
             return complete("The training-reminder notification channel is turned off.")
         }
-        val active = dao.activeWorkout()
+        val active = repository.activeWorkout()
         val intent = Intent(applicationContext, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pendingIntent = PendingIntent.getActivity(

@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -25,9 +24,13 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun ProgressPhotosScreen(model: GymViewModel, openCamera: () -> Unit) {
-    val photos by model.photos.collectAsStateWithLifecycle(initialValue = emptyList())
-    val error by model.error.collectAsStateWithLifecycle()
+fun ProgressPhotosScreen(
+    photos: List<ProgressPhoto>,
+    error: String?,
+    photoFile: (ProgressPhoto) -> File,
+    onDeletePhoto: (ProgressPhoto, () -> Unit) -> Unit,
+    openCamera: () -> Unit
+) {
     var deletingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var deleting by remember { mutableStateOf(false) }
     LazyColumn(
@@ -41,7 +44,7 @@ fun ProgressPhotosScreen(model: GymViewModel, openCamera: () -> Unit) {
         items(photos, key = { it.id }) { photo ->
             OutlinedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SavedPhoto(model.photoStorage.photoFile(photo), photo.caption.ifBlank { "Progress photo" })
+                    SavedPhoto(photoFile(photo), photo.caption.ifBlank { "Progress photo" })
                     if (photo.caption.isNotBlank()) Text(photo.caption)
                     Text(SimpleDateFormat("d MMM yyyy · HH:mm", Locale.getDefault()).format(Date(photo.capturedAt)))
                     TextButton(onClick = { deletingId = photo.id }) { Text("Delete photo") }
@@ -57,7 +60,7 @@ fun ProgressPhotosScreen(model: GymViewModel, openCamera: () -> Unit) {
         confirmButton = {
             TextButton(enabled = !deleting, onClick = {
                 deleting = true
-                model.deletePhoto(selected) { deletingId = null; deleting = false }
+                onDeletePhoto(selected) { deletingId = null; deleting = false }
             }) { Text("Delete") }
         },
         dismissButton = {

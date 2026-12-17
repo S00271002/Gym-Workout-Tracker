@@ -21,8 +21,7 @@ data class SettingsUiState(
 )
 
 class GymViewModel(application: Application) : AndroidViewModel(application) {
-    private val dao = GymDatabase.get(application).workouts()
-    val photoStorage = PhotoStorage(application, dao)
+    private val repository = WorkoutRepository(application)
     private val preferences = application.getSharedPreferences("settings", 0)
     val reminderScheduler = ReminderScheduler(application)
     private val _reminderSettings = MutableStateFlow(reminderScheduler.settings())
@@ -34,10 +33,10 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
     private val reminderListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key?.startsWith("reminder_") == true) _reminderSettings.value = reminderScheduler.settings()
     }
-    val routines = dao.routines()
-    val workouts = dao.workouts()
-    val sets = dao.sets()
-    val photos = dao.progressPhotos()
+    val routines = repository.routines
+    val workouts = repository.workouts
+    val sets = repository.sets
+    val photos = repository.photos
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
     private val _settings = MutableStateFlow(
@@ -55,7 +54,7 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         preferences.registerOnSharedPreferenceChangeListener(reminderListener)
-        write { photoStorage.cleanOrphans() }
+        write { repository.cleanOrphanPhotos() }
         write { reminderScheduler.ensureScheduled() }
     }
 
@@ -80,35 +79,38 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveRoutine(id: Long, name: String, exercises: String, done: () -> Unit) = write(done) {
         require(name.isNotBlank() && exercises.isNotBlank())
-        dao.saveRoutine(Routine(id, name.trim(), exercises.trim()))
+        repository.saveRoutine(Routine(id, name.trim(), exercises.trim()))
     }
 
-    fun deleteRoutine(routine: Routine) = write { dao.deleteRoutine(routine) }
-    fun start(name: String, done: (Long) -> Unit) = write { done(dao.startWorkout(name)) }
+    fun deleteRoutine(routine: Routine) = write { repository.deleteRoutine(routine) }
+    fun start(name: String, done: (Long) -> Unit) = write { done(repository.startWorkout(name)) }
     fun finish(id: Long, done: () -> Unit) = write(done) {
-        dao.finishWorkout(id, System.currentTimeMillis())
+        repository.finishWorkout(id, System.currentTimeMillis())
     }
     fun saveSet(set: WorkoutSet, done: () -> Unit) = write(done) {
         require(set.exercise.isNotBlank() && set.weight.isFinite() && set.weight >= 0 && set.reps > 0)
-        dao.saveSet(set.copy(exercise = set.exercise.trim()))
+        repository.saveSet(set.copy(exercise = set.exercise.trim()))
     }
-    fun deleteSet(set: WorkoutSet) = write { dao.deleteSet(set) }
+    fun deleteSet(set: WorkoutSet) = write { repository.deleteSet(set) }
     fun configureReminders(enabled: Boolean, hour: Int, minute: Int, done: () -> Unit) = write(done) {
         reminderScheduler.configure(enabled, hour, minute)
     }
     fun checkReminderNow() = write { reminderScheduler.checkNow() }
+    fun createCaptureFile() = repository.createCaptureFile()
+    fun photoFile(photo: ProgressPhoto) = repository.photoFile(photo)
+
     fun deletePhoto(photo: ProgressPhoto, done: () -> Unit) = write(done) {
-        photoStorage.delete(photo)
+        repository.deletePhoto(photo)
     }
     fun savePhoto(capture: File, caption: String, done: () -> Unit) = write(done) {
-        photoStorage.saveCapture(capture, caption)
+        repository.savePhoto(capture, caption)
     }
     fun renameWorkout(id: Long, name: String, done: () -> Unit) = write(done) {
         require(name.isNotBlank())
-        dao.renameWorkout(id, name.trim())
+        repository.renameWorkout(id, name.trim())
     }
     fun deleteWorkout(workout: Workout, done: () -> Unit) = write(done) {
-        dao.deleteWorkout(workout)
+        repository.deleteWorkout(workout)
     }
 
     fun changeTheme(value: String) {
