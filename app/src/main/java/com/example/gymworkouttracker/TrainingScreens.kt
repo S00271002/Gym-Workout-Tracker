@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -125,13 +124,19 @@ fun WorkoutScreen(
     workouts: List<Workout>,
     allSets: List<WorkoutSet>,
     suggestions: String,
-    model: GymViewModel,
+    restSeconds: Int,
+    handsFree: Boolean,
+    error: String?,
+    onSaveSet: (WorkoutSet, () -> Unit) -> Unit,
+    onDeleteSet: (WorkoutSet) -> Unit,
+    onFinish: (Long, () -> Unit) -> Unit,
+    onDiscard: (Workout, () -> Unit) -> Unit,
+    onRename: (Long, String, () -> Unit) -> Unit,
     finished: () -> Unit
 ) {
     if(workout == null) { Screen { Text("Loading workout…") }; return }
     val sets = allSets.filter { it.workoutId == workout.id }
     val setsByExercise = sets.groupBy { it.exercise }
-    val error by model.error.collectAsStateWithLifecycle()
     var extra by rememberSaveable(workout.id) { mutableStateOf("") }
     var action by rememberSaveable(workout.id) { mutableStateOf<WorkoutAction?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -155,7 +160,7 @@ fun WorkoutScreen(
         Text(workout.name,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
         TextButton(onClick = { name = workout.name; action = WorkoutAction.Rename }){Text("Rename workout")}
         StatsRow(listOf("Duration" to "$minutes min", "Volume" to "${number(sets.sumOf{it.weight*it.reps})} kg", "Sets" to sets.size.toString()))
-        if(active) WorkoutTimer(model, restTrigger)
+        if(active) WorkoutTimer(restSeconds, handsFree, restTrigger)
         if(names.isEmpty()) InfoCard("Your workout starts here", "Add an exercise, enter your weight and reps, then tap the checkmark to log a set.") {}
         names.forEach { exercise ->
             val previousSets = pastWorkouts.firstNotNullOfOrNull { past ->
@@ -165,8 +170,14 @@ fun WorkoutScreen(
             }.orEmpty()
             key(exercise) {
                 ExerciseLog(
-                    workout.id, exercise, setsByExercise[exercise].orEmpty(),
-                    previousSets, active, model
+                    workoutId = workout.id,
+                    exercise = exercise,
+                    sets = setsByExercise[exercise].orEmpty(),
+                    previous = previousSets,
+                    active = active,
+                    error = error,
+                    onSave = onSaveSet,
+                    onDelete = onDeleteSet
                 ) { restTrigger++ }
             }
         }
@@ -182,8 +193,8 @@ fun WorkoutScreen(
             val discarding = action == WorkoutAction.Discard
             ConfirmWorkoutAction(discarding, sets.size, busy, cancel = { action = null }) {
                 busy = true
-                if (discarding) model.deleteWorkout(workout, finished)
-                else model.finish(workout.id, finished)
+                if (discarding) onDiscard(workout, finished)
+                else onFinish(workout.id, finished)
             }
         }
         WorkoutAction.Rename -> AlertDialog(
@@ -193,7 +204,7 @@ fun WorkoutScreen(
             confirmButton = {
                 TextButton(enabled = name.isNotBlank() && !busy, onClick = {
                     busy = true
-                    model.renameWorkout(workout.id, name) {
+                    onRename(workout.id, name) {
                         action = null
                         busy = false
                     }
@@ -234,13 +245,22 @@ private fun ConfirmWorkoutAction(
 }
 
 @Composable
-private fun ExerciseLog(workoutId: Long, exercise: String, sets: List<WorkoutSet>, previous: List<WorkoutSet>, active: Boolean, model: GymViewModel, logged: ()->Unit) {
+private fun ExerciseLog(
+    workoutId: Long,
+    exercise: String,
+    sets: List<WorkoutSet>,
+    previous: List<WorkoutSet>,
+    active: Boolean,
+    error: String?,
+    onSave: (WorkoutSet, () -> Unit) -> Unit,
+    onDelete: (WorkoutSet) -> Unit,
+    logged: () -> Unit
+) {
     var weightInput by rememberSaveable(workoutId, exercise) { mutableStateOf<String?>(null) }
     var repsInput by rememberSaveable(workoutId, exercise) { mutableStateOf<String?>(null) }
     var editing by rememberSaveable(workoutId,exercise) { mutableLongStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<WorkoutSet?>(null) }
-    val error by model.error.collectAsStateWithLifecycle()
     LaunchedEffect(error){if(error!=null)busy=false}
     val last=previous.getOrNull(sets.size) ?: previous.lastOrNull()
     val weight = weightInput ?: last?.let { number(it.weight) }.orEmpty()
@@ -284,7 +304,7 @@ private fun ExerciseLog(workoutId: Long, exercise: String, sets: List<WorkoutSet
                         onClick = {
                             if (setToSave != null) {
                                 busy = true
-                                model.saveSet(setToSave) {
+                                onSave(setToSave) {
                                     weightInput = weight
                                     repsInput = reps
                                     editing = 0
@@ -306,7 +326,7 @@ private fun ExerciseLog(workoutId: Long, exercise: String, sets: List<WorkoutSet
             }
         }
     }
-    deleting?.let { set -> ConfirmDelete("Delete this set?",{deleting=null}){model.deleteSet(set);editing=0;deleting=null} }
+    deleting?.let { set -> ConfirmDelete("Delete this set?",{deleting=null}){onDelete(set);editing=0;deleting=null} }
 }
 
 private fun number(value: Double) = if(value%1.0==0.0) value.toLong().toString() else value.toString()

@@ -12,21 +12,17 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
 
 private enum class TimerPhase { Idle, Armed, Countdown, TimedSet, Rest, Done }
 
 @Composable
-fun WorkoutTimer(model: GymViewModel, restTrigger: Int = 0) {
+fun WorkoutTimer(restSeconds: Int, handsFree: Boolean, restTrigger: Int = 0) {
     val context = LocalContext.current
     val manager = remember { context.getSystemService(Context.SENSOR_SERVICE) as SensorManager }
     val accelerometer = remember { manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) }
     val proximity = remember { manager.getDefaultSensor(Sensor.TYPE_PROXIMITY) }
-    val settings by model.settings.collectAsStateWithLifecycle()
-    val handsFree = settings.handsFree
-    val rest = settings.restSeconds
     var phase by rememberSaveable { mutableStateOf(TimerPhase.Idle) }
     var deadline by rememberSaveable { mutableLongStateOf(0) }
     var seconds by remember { mutableIntStateOf(0) }
@@ -42,7 +38,7 @@ fun WorkoutTimer(model: GymViewModel, restTrigger: Int = 0) {
     LaunchedEffect(restTrigger) {
         if (restTrigger != handledTrigger) {
             handledTrigger = restTrigger
-            startTimer(TimerPhase.Rest, rest)
+            startTimer(TimerPhase.Rest, restSeconds)
         }
     }
 
@@ -120,7 +116,7 @@ fun WorkoutTimer(model: GymViewModel, restTrigger: Int = 0) {
             if (handsFree && accelerometer != null) {
                 OutlinedButton(onClick = { phase = TimerPhase.Armed }) { Text("Arm hands-free start") }
             }
-            OutlinedButton(onClick = { startTimer(TimerPhase.Rest, rest) }) { Text("Start rest · $rest s") }
+            OutlinedButton(onClick = { startTimer(TimerPhase.Rest, restSeconds) }) { Text("Start rest · $restSeconds s") }
         } else {
             TextButton(onClick = {
                 deadline = 0L

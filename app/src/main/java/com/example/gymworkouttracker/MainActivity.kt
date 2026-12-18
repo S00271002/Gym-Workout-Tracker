@@ -90,13 +90,32 @@ fun GymApp(
                 composable(GymRoutes.ROUTINE, arguments = listOf(navArgument(GymRoutes.ID) { type = NavType.LongType })) { destination ->
                     val id = destination.arguments!!.getLong(GymRoutes.ID)
                     val routine = routines.find { it.id == id }
-                    RoutineEditor(id, routine, model) { nav.popBackStack() }
+                    RoutineEditor(
+                        id = id,
+                        routine = routine,
+                        error = error,
+                        onSave = model::saveRoutine,
+                        onDelete = model::deleteRoutine
+                    ) { nav.popBackStack() }
                 }
                 composable(GymRoutes.WORKOUT, arguments = listOf(navArgument(GymRoutes.ID) { type = NavType.LongType })) { destination ->
                     val id = destination.arguments!!.getLong(GymRoutes.ID)
                     val workout = workouts.find { it.id == id }
                     val suggestions = routines.find { it.name == workout?.name }?.exercises.orEmpty()
-                    WorkoutScreen(workout, workouts, sets, suggestions, model) {
+                    WorkoutScreen(
+                        workout = workout,
+                        workouts = workouts,
+                        allSets = sets,
+                        suggestions = suggestions,
+                        restSeconds = settings.restSeconds,
+                        handsFree = settings.handsFree,
+                        error = error,
+                        onSaveSet = model::saveSet,
+                        onDeleteSet = model::deleteSet,
+                        onFinish = model::finish,
+                        onDiscard = model::deleteWorkout,
+                        onRename = model::renameWorkout
+                    ) {
                         nav.navigate(GymTab.History.route) { popUpTo(GymTab.Workout.route); launchSingleTop = true }
                     }
                 }
@@ -182,7 +201,14 @@ fun InfoCard(
 }
 
 @Composable
-fun RoutineEditor(id: Long, routine: Routine?, model: GymViewModel, close: () -> Unit) {
+fun RoutineEditor(
+    id: Long,
+    routine: Routine?,
+    error: String?,
+    onSave: (Long, String, String, () -> Unit) -> Unit,
+    onDelete: (Routine) -> Unit,
+    close: () -> Unit
+) {
     var name by rememberSaveable(id, routine?.id) { mutableStateOf(routine?.name.orEmpty()) }
     var exercises by rememberSaveable(id, routine?.id) { mutableStateOf(routine?.exercises.orEmpty()) }
     var deleting by remember { mutableStateOf(false) }
@@ -197,15 +223,14 @@ fun RoutineEditor(id: Long, routine: Routine?, model: GymViewModel, close: () ->
         }
         Button(enabled = name.isNotBlank() && exercises.isNotBlank() && !saving, onClick = {
             saving = true
-            model.saveRoutine(id, name, exercises) { close() }
+            onSave(id, name, exercises, close)
         }) { Text("Save routine") }
         if (routine != null) TextButton(onClick = { deleting = true }) { Text("Delete routine") }
     }
     if (deleting && routine != null) ConfirmDelete("Delete this routine? Previous workouts will remain.", { deleting = false }) {
-        model.deleteRoutine(routine)
+        onDelete(routine)
         close()
     }
-    val error by model.error.collectAsStateWithLifecycle()
     LaunchedEffect(error) { if (error != null) saving = false }
 }
 
