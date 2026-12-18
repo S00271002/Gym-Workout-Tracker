@@ -30,9 +30,6 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import com.example.gymworkouttracker.ui.theme.GymWorkoutTrackerTheme
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,41 +101,13 @@ fun GymApp(
                     }
                 }
                 composable(GymTab.History.route) {
-                    var deletingId by rememberSaveable { mutableStateOf<Long?>(null) }
-                    var deleting by remember { mutableStateOf(false) }
-                    val selectedWorkout = workouts.find { it.id == deletingId }
-                    Screen {
-                        Text("Workout history", style = MaterialTheme.typography.headlineMedium)
-                        val finished = workouts.filter { it.finishedAt != null }
-                        if (finished.isEmpty()) Text("Finish a workout to see it here.")
-                        finished.forEach { workout ->
-                            InfoCard(workout.name, formatDate(workout.startedAt)) {
-                                Text("${sets.count { it.workoutId == workout.id }} sets")
-                                TextButton(onClick = { nav.navigate(GymRoutes.workout(workout.id)) }) { Text("View workout") }
-                                TextButton(onClick = { deletingId = workout.id }) { Text("Delete workout") }
-                            }
-                        }
-                    }
-                    if (selectedWorkout != null) {
-                        AlertDialog(
-                            onDismissRequest = { if (!deleting) deletingId = null },
-                            title = { Text("Delete workout?") },
-                            text = { Text("Delete ${selectedWorkout.name} and all its logged sets? This cannot be undone.") },
-                            confirmButton = {
-                                TextButton(enabled = !deleting, onClick = {
-                                    deleting = true
-                                    model.deleteWorkout(selectedWorkout) {
-                                        deletingId = null
-                                        deleting = false
-                                    }
-                                }) { Text("Delete") }
-                            },
-                            dismissButton = {
-                                TextButton(enabled = !deleting, onClick = { deletingId = null }) { Text("Cancel") }
-                            }
-                        )
-                    }
-                    LaunchedEffect(error) { if (error != null) deleting = false }
+                    WorkoutHistoryScreen(
+                        workouts = workouts,
+                        sets = sets,
+                        error = error,
+                        onViewWorkout = { nav.navigate(GymRoutes.workout(it)) },
+                        onDeleteWorkout = model::deleteWorkout
+                    )
                 }
                 composable(GymTab.Progress.route) { ProgressScreen(workouts, sets) { nav.navigate(GymRoutes.PHOTOS) } }
                 composable(GymTab.Settings.route) {
@@ -198,8 +167,13 @@ fun Screen(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-fun InfoCard(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+fun InfoCard(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    OutlinedCard(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium)
@@ -282,6 +256,3 @@ fun ConfirmDelete(message: String, dismiss: () -> Unit, confirm: () -> Unit) {
         dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } }
     )
 }
-
-private fun formatDate(time: Long): String =
-    SimpleDateFormat("EEE d MMM · HH:mm", Locale.getDefault()).format(Date(time))

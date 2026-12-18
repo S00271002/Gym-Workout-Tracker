@@ -14,6 +14,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -260,7 +265,7 @@ private fun ExerciseLog(workoutId: Long, exercise: String, sets: List<WorkoutSet
                     Text(previous.getOrNull(index)?.let{"${number(it.weight)} × ${it.reps}"} ?: "—",Modifier.weight(1.3f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("${number(set.weight)} × ${set.reps}",Modifier.weight(1.3f),fontWeight=FontWeight.Medium)
                     if(active) TextButton(onClick={editing=set.id;weightInput=number(set.weight);repsInput=set.reps.toString()},contentPadding=PaddingValues(0.dp),modifier=Modifier.weight(.9f)){Text("Edit")}
-                    else Text("✓",Modifier.weight(.9f),color=Color(0xFF218552))
+                    else Text("✓", Modifier.weight(.9f).clearAndSetSemantics {}, color = Color(0xFF218552))
                 }
                 if(editing==set.id) TextButton(onClick={deleting=set}){Text("Delete set",color=MaterialTheme.colorScheme.error)}
             }
@@ -269,10 +274,13 @@ private fun ExerciseLog(workoutId: Long, exercise: String, sets: List<WorkoutSet
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
                     OutlinedTextField(weight,{weightInput=it},label={Text("kg")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),modifier=Modifier.weight(1f))
                     OutlinedTextField(reps,{repsInput=it},label={Text("Reps")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.weight(1f))
+                    val logSetLabel = stringResource(R.string.log_set)
                     Button(
                         enabled = !busy && setToSave != null,
                         contentPadding = PaddingValues(12.dp),
-                        modifier = Modifier.height(52.dp),
+                        modifier = Modifier.height(52.dp).semantics {
+                            if (editing == 0L) onClick(label = logSetLabel, action = null)
+                        },
                         onClick = {
                             if (setToSave != null) {
                                 busy = true
@@ -285,9 +293,15 @@ private fun ExerciseLog(workoutId: Long, exercise: String, sets: List<WorkoutSet
                                 }
                             }
                         }
-                    ) { Text(if (editing == 0L) "✓" else "Save") }
+                    ) {
+                        if (editing == 0L) {
+                            Text("✓", Modifier.clearAndSetSemantics { contentDescription = logSetLabel })
+                        } else {
+                            Text(stringResource(R.string.action_save))
+                        }
+                    }
                 }
-                Text(if(editing==0L) "Tap ✓ to log a completed set and start rest." else "Editing a logged set",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(if (editing == 0L) R.string.log_set_hint else R.string.edit_set_hint),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 if(editing!=0L) TextButton(onClick={editing=0;weightInput=null;repsInput=null}){Text("Cancel edit")}
             }
         }
