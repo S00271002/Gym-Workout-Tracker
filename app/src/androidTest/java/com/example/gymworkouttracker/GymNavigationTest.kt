@@ -32,6 +32,11 @@ class GymNavigationTest {
 
         compose.onNodeWithTag("navigation-bottom-bar").assertIsDisplayed()
         compose.runOnIdle { assertEquals(GymTab.Workout.route, nav.currentDestination?.route) }
+        compose.runOnIdle { nav.navigate(GymTab.History.route) }
+        compose.onNodeWithText("Workout history").assertIsDisplayed()
+        compose.onNodeWithText("Workout").performClick()
+        compose.runOnIdle { assertEquals(GymTab.Workout.route, nav.currentDestination?.route) }
+
         compose.onNodeWithText("Progress").performClick()
         compose.runOnIdle { assertEquals(GymTab.Progress.route, nav.currentDestination?.route) }
         compose.onNodeWithText("Progress photos").performClick()

@@ -72,10 +72,15 @@ fun GymApp(
             windowWidth = windowWidth,
             currentRoute = route,
             onSelectTab = { tab ->
-                nav.navigate(tab.route) {
-                    popUpTo(nav.graph.startDestinationId) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
+                if (tab == GymTab.Workout) {
+                    // Restoring state here can bring back the History entry popped for this tab.
+                    nav.popBackStack(GymTab.Workout.route, inclusive = false)
+                } else {
+                    nav.navigate(tab.route) {
+                        popUpTo(nav.graph.startDestinationId) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
                 }
             },
             onBack = { nav.popBackStack() }
