@@ -140,7 +140,6 @@ fun GymApp(
                 composable(GymRoutes.CAMERA) {
                     PhotoCameraScreen(
                         error = error,
-                        createCaptureFile = model::createCaptureFile,
                         onSavePhoto = model::savePhoto
                     ) { nav.popBackStack() }
                 }

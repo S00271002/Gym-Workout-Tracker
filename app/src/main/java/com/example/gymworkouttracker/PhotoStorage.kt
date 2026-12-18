@@ -1,6 +1,7 @@
 package com.example.gymworkouttracker
 
 import android.content.Context
+import android.graphics.Bitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
@@ -24,6 +25,20 @@ class PhotoStorage(context: Context, private val dao: WorkoutDao) {
     fun photoFile(photo: ProgressPhoto): File {
         require(photo.fileName.matches(Regex("[a-zA-Z0-9-]+\\.jpg")))
         return File(photos, photo.fileName)
+    }
+
+    suspend fun saveCapture(bitmap: Bitmap, caption: String): Long = withContext(Dispatchers.IO + NonCancellable) {
+        val capture = createCaptureFile()
+        try {
+            capture.outputStream().use { output ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, output)) {
+                    throw IOException("Could not encode the captured photo")
+                }
+            }
+            saveCapture(capture, caption)
+        } finally {
+            capture.delete()
+        }
     }
 
     // Complete the file/row hand-off even if navigation cancels the caller.

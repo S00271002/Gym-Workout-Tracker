@@ -2,6 +2,7 @@ package com.example.gymworkouttracker
 
 import android.app.Application
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -12,7 +13,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.io.File
 
 data class SettingsUiState(
     val theme: String = "System",
@@ -96,13 +96,12 @@ class GymViewModel(application: Application) : AndroidViewModel(application) {
         reminderScheduler.configure(enabled, hour, minute)
     }
     fun checkReminderNow() = write { reminderScheduler.checkNow() }
-    fun createCaptureFile() = repository.createCaptureFile()
     fun photoFile(photo: ProgressPhoto) = repository.photoFile(photo)
 
     fun deletePhoto(photo: ProgressPhoto, done: () -> Unit) = write(done) {
         repository.deletePhoto(photo)
     }
-    fun savePhoto(capture: File, caption: String, done: () -> Unit) = write(done) {
+    fun savePhoto(capture: Bitmap, caption: String, done: () -> Unit) = write(done) {
         repository.savePhoto(capture, caption)
     }
     fun renameWorkout(id: Long, name: String, done: () -> Unit) = write(done) {

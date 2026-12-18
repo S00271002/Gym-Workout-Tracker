@@ -1,7 +1,7 @@
 package com.example.gymworkouttracker
 
 import android.content.Context
-import java.io.File
+import android.graphics.Bitmap
 
 class WorkoutRepository(context: Context) {
     private val dao = GymDatabase.get(context).workouts()
@@ -26,9 +26,8 @@ class WorkoutRepository(context: Context) {
     suspend fun saveSet(set: WorkoutSet) = dao.saveSet(set)
     suspend fun deleteSet(set: WorkoutSet) = dao.deleteSet(set)
 
-    fun createCaptureFile() = photoStorage.createCaptureFile()
     fun photoFile(photo: ProgressPhoto) = photoStorage.photoFile(photo)
-    suspend fun savePhoto(capture: File, caption: String) = photoStorage.saveCapture(capture, caption)
+    suspend fun savePhoto(capture: Bitmap, caption: String) = photoStorage.saveCapture(capture, caption)
     suspend fun deletePhoto(photo: ProgressPhoto) = photoStorage.delete(photo)
     suspend fun cleanOrphanPhotos() = photoStorage.cleanOrphans()
 }

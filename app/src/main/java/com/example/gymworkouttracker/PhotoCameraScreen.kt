@@ -2,6 +2,8 @@ package com.example.gymworkouttracker
 
 import android.Manifest
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
@@ -10,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -25,18 +28,19 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 
 @Composable
 fun PhotoCameraScreen(
     error: String?,
-    createCaptureFile: () -> File,
-    onSavePhoto: (File, String, () -> Unit) -> Unit,
+    onSavePhoto: (Bitmap, String, () -> Unit) -> Unit,
     close: () -> Unit
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val latestClose by rememberUpdatedState(close)
+    val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
     var permission by remember { mutableStateOf(false) }
     var caption by rememberSaveable { mutableStateOf("") }
     var front by rememberSaveable { mutableStateOf(false) }
@@ -125,24 +129,35 @@ fun PhotoCameraScreen(
                 busy = true
                 cameraError = null
                 try {
-                    val file = createCaptureFile()
                     val savedCaption = caption
                     capture.targetRotation = previewView.display?.rotation ?: android.view.Surface.ROTATION_0
                     capture.takePicture(
-                        ImageCapture.OutputFileOptions.Builder(file).build(),
-                        ContextCompat.getMainExecutor(context),
-                        object : ImageCapture.OnImageSavedCallback {
-                            override fun onImageSaved(result: ImageCapture.OutputFileResults) {
-                                onSavePhoto(file, savedCaption) {
-                                    busy = false
-                                    if (attached) latestClose()
+                        Dispatchers.Default.asExecutor(),
+                        object : ImageCapture.OnImageCapturedCallback() {
+                            override fun onCaptureSuccess(image: ImageProxy) {
+                                val bitmap = try {
+                                    image.toUprightBitmap()
+                                } catch (_: Exception) {
+                                    mainExecutor.execute {
+                                        busy = false
+                                        cameraError = "Could not process the photo. Please try again."
+                                    }
+                                    return
+                                }
+
+                                mainExecutor.execute {
+                                    onSavePhoto(bitmap, savedCaption) {
+                                        busy = false
+                                        if (attached) latestClose()
+                                    }
                                 }
                             }
 
                             override fun onError(exception: ImageCaptureException) {
-                                file.delete()
-                                busy = false
-                                cameraError = "Could not capture the photo. Please try again."
+                                mainExecutor.execute {
+                                    busy = false
+                                    cameraError = "Could not capture the photo. Please try again."
+                                }
                             }
                         }
                     )
@@ -154,4 +169,18 @@ fun PhotoCameraScreen(
         }
     }
     LaunchedEffect(error) { if (error != null) busy = false }
+}
+
+private fun ImageProxy.toUprightBitmap(): Bitmap {
+    val rotation: Int
+    val bitmap = try {
+        rotation = imageInfo.rotationDegrees
+        toBitmap()
+    } finally {
+        close()
+    }
+    if (rotation == 0) return bitmap
+
+    val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
 }
